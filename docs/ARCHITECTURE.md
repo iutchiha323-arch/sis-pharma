@@ -35,3 +35,11 @@
 - Checksum detects accidental edits only, it is not tamper protection.
 - Not covered: table rebuilds needing foreign_keys=OFF, pre-migration backup (Stage 9),
   verification on the real Android/Windows drivers (2.4 / 2.5).
+
+## Stage 2.4 — storage adapter (pending owner review)
+- All data access goes through openStorage(); UI code must never receive the SqlDriver.
+  This is a code convention plus package exports, not a security boundary.
+- Pharmacy scope is applied to every query; password_hash and token_hash are never returned.
+- Not yet provided: Android/Windows drivers (chosen with SQLCipher in 2.5), password verification
+  access (2.6), permission checks (2.7), audit writing (2.8). Tests use node:sqlite only.
+- No joins/aggregates yet: add named methods in this layer when a feature needs them.

@@ -1,0 +1,291 @@
+import { StorageError, toStorageError } from "./errors.ts";
+import { migrate, type Migration, type MigrationDb } from "./migrator.ts";
+import { migrations as bundled } from "./migrations.generated.ts";
+
+export type SqlValue = string | number | null;
+export type Row = Record<string, SqlValue>;
+
+/** Implemented once per platform. Only this layer may call it. */
+export interface SqlDriver extends MigrationDb {
+  all(sql: string, params?: readonly SqlValue[]): Promise<Record<string, unknown>[]>;
+  run(sql: string, params: readonly SqlValue[]): Promise<{ changes: number }>;
+  close(): Promise<void>;
+}
+
+export type Condition =
+  | SqlValue
+  | { op: "ne" | "lt" | "lte" | "gt" | "gte" | "like"; value: string | number }
+  | { op: "in"; value: readonly (string | number)[] };
+
+export interface ListOptions {
+  where?: Record<string, Condition>;
+  orderBy?: readonly { column: string; desc?: boolean }[];
+  limit?: number;
+  offset?: number;
+}
+
+export interface Scope {
+  pharmacyId: string;
+  userId?: string;
+  deviceId?: string;
+}
+
+export interface Reader {
+  get(table: string, id: string): Promise<Row | undefined>;
+  list(table: string, options?: ListOptions): Promise<Row[]>;
+}
+
+export interface Transaction extends Reader {
+  insert(table: string, values: Row): Promise<string>;
+  update(table: string, id: string, patch: Row, expectedVersion?: number): Promise<void>;
+  remove(table: string, id: string): Promise<void>;
+}
+
+export interface Storage {
+  /** First-run setup: creates the pharmacy row and returns its id. */
+  createPharmacy(values: { name: string; currency_code: string }): Promise<string>;
+  read<T>(scope: Scope, work: (reader: Reader) => Promise<T>): Promise<T>;
+  /** Atomic. Do NOT call storage.* inside `work` (it would wait on itself); use `tx`. */
+  transaction<T>(scope: Scope, work: (tx: Transaction) => Promise<T>): Promise<T>;
+  close(): Promise<void>;
+}
+
+export interface StorageOptions {
+  migrations?: readonly Migration[];
+  now?: () => number;
+  newId?: () => string;
+}
+
+const OPS = { ne: "<>", lt: "<", lte: "<=", gt: ">", gte: ">=", like: "LIKE" } as const;
+const HIDDEN = new Set(["password_hash", "token_hash"]);
+const MANAGED = ["pharmacy_id", "created_at", "created_by", "updated_at", "updated_by", "row_version", "origin_device_id"];
+/** Shared reference data without pharmacy_id. */
+const SHARED = new Set(["permissions", "medicine_catalog_entries"]);
+/** Everything else is deactivated or reversed, never deleted. Triggers still protect posted rows. */
+const REMOVABLE = new Set([
+  "role_permissions", "user_roles", "sale_items", "sale_item_batches",
+  "purchase_items", "sale_return_items", "purchase_return_items",
+]);
+
+/** UUIDv7. On React Native pass `newId` or install a crypto.getRandomValues polyfill. */
+export function uuidv7(time: number = Date.now()): string {
+  const source = (globalThis as { crypto?: { getRandomValues(a: Uint8Array): unknown } }).crypto;
+  if (!source) throw new StorageError("invalid", "no secure random source");
+  const b = new Uint8Array(16);
+  source.getRandomValues(b);
+  for (let i = 0; i < 6; i++) b[i] = Math.floor(time / 2 ** (8 * (5 - i))) % 256;
+  b[6] = (b[6]! & 0x0f) | 0x70;
+  b[8] = (b[8]! & 0x3f) | 0x80;
+  const h = Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+}
+
+function checkValue(v: unknown): SqlValue {
+  if (v === null || typeof v === "string" || (typeof v === "number" && Number.isSafeInteger(v))) return v;
+  throw new StorageError("invalid", "values must be text, safe integers or null");
+}
+
+export async function openStorage(driver: SqlDriver, options: StorageOptions = {}): Promise<Storage> {
+  const now = options.now ?? Date.now;
+  const newId = options.newId ?? (() => uuidv7(now()));
+  await driver.exec("PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL;");
+  await migrate(driver, options.migrations ?? bundled, now);
+
+  // Identifiers are accepted only if they exist in the real schema; values are always bound.
+  const schema = new Map<string, Set<string>>();
+  const tables = await driver.all(
+    "SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name <> 'schema_migrations'",
+  );
+  for (const t of tables) {
+    const name = String(t["name"]);
+    const columns = await driver.all(`PRAGMA table_info(${name})`);
+    schema.set(name, new Set(columns.map((c) => String(c["name"]))));
+  }
+
+  const columnsOf = (table: string): Set<string> => {
+    const columns = schema.get(table);
+    if (!columns) throw new StorageError("invalid", "unknown table");
+    return columns;
+  };
+  const column = (table: string, name: string, readable = false): string => {
+    if (!columnsOf(table).has(name) || (readable && HIDDEN.has(name))) {
+      throw new StorageError("invalid", "unknown or protected column");
+    }
+    return `"${name}"`;
+  };
+  const scopeFilter = (table: string, scope: Scope): { sql: string[]; params: SqlValue[] } => {
+    if (columnsOf(table).has("pharmacy_id")) return { sql: ['"pharmacy_id" = ?'], params: [scope.pharmacyId] };
+    if (table === "pharmacies") return { sql: ['"id" = ?'], params: [scope.pharmacyId] };
+    if (SHARED.has(table)) return { sql: [], params: [] };
+    throw new StorageError("invalid", "table has no pharmacy scope");
+  };
+
+  async function list(scope: Scope, table: string, o: ListOptions = {}): Promise<Row[]> {
+    const { sql, params } = scopeFilter(table, scope);
+    for (const [name, condition] of Object.entries(o.where ?? {})) {
+      const c = column(table, name, true);
+      if (condition === null) sql.push(`${c} IS NULL`);
+      else if (typeof condition !== "object") {
+        sql.push(`${c} = ?`);
+        params.push(checkValue(condition));
+      } else if (condition.op === "in") {
+        sql.push(condition.value.length ? `${c} IN (${condition.value.map(() => "?").join(",")})` : "0");
+        params.push(...condition.value.map(checkValue));
+      } else {
+        if (!Object.hasOwn(OPS, condition.op)) throw new StorageError("invalid", "unknown operator");
+        sql.push(`${c} ${OPS[condition.op]} ?`);
+        params.push(checkValue(condition.value));
+      }
+    }
+    const limit = o.limit ?? 100;
+    const offset = o.offset ?? 0;
+    if (!Number.isInteger(limit) || limit < 1 || limit > 1000 || !Number.isInteger(offset) || offset < 0) {
+      throw new StorageError("invalid", "limit must be 1..1000 and offset >= 0");
+    }
+    const order = (o.orderBy ?? []).map((x) => `${column(table, x.column, true)}${x.desc ? " DESC" : ""}`);
+    order.push('"id"');
+    const columns = [...columnsOf(table)].filter((c) => !HIDDEN.has(c)).map((c) => `"${c}"`);
+    const rows = await driver.all(
+      `SELECT ${columns.join(", ")} FROM "${table}"` +
+        (sql.length ? ` WHERE ${sql.join(" AND ")}` : "") +
+        ` ORDER BY ${order.join(", ")} LIMIT ${limit} OFFSET ${offset}`,
+      params,
+    );
+    return rows as Row[];
+  }
+
+  function reject(values: Row, names: readonly string[]): void {
+    if (names.some((n) => Object.hasOwn(values, n))) {
+      throw new StorageError("invalid", "field is managed by the storage layer");
+    }
+  }
+
+  async function insert(scope: Scope, table: string, values: Row): Promise<string> {
+    const columns = columnsOf(table);
+    reject(values, MANAGED);
+    if (table === "pharmacies") throw new StorageError("invalid", "use createPharmacy");
+    if (!columns.has("pharmacy_id") && !SHARED.has(table)) throw new StorageError("invalid", "table has no pharmacy scope");
+    const time = now();
+    const row: Row = { id: newId(), ...values };
+    const auto: Row = {
+      pharmacy_id: scope.pharmacyId, created_at: time, updated_at: time,
+      created_by: scope.userId ?? null, updated_by: scope.userId ?? null,
+      origin_device_id: scope.deviceId ?? null,
+    };
+    for (const [k, v] of Object.entries(auto)) if (columns.has(k)) row[k] = v;
+    const names = Object.keys(row).map((n) => column(table, n));
+    await driver.run(
+      `INSERT INTO "${table}" (${names.join(", ")}) VALUES (${names.map(() => "?").join(", ")})`,
+      Object.values(row).map(checkValue),
+    );
+    return String(row["id"]);
+  }
+
+  async function update(scope: Scope, table: string, id: string, patch: Row, expected?: number): Promise<void> {
+    const columns = columnsOf(table);
+    reject(patch, [...MANAGED, "id"]);
+    const names = Object.keys(patch);
+    if (names.length === 0) throw new StorageError("invalid", "empty update");
+    const set = names.map((n) => `${column(table, n)} = ?`);
+    const params: SqlValue[] = names.map((n) => checkValue(patch[n]));
+    if (columns.has("updated_at")) {
+      set.push('"updated_at" = max("created_at", ?)'); // tolerate a clock moved backwards
+      params.push(now());
+    }
+    if (columns.has("updated_by")) {
+      set.push('"updated_by" = ?');
+      params.push(scope.userId ?? null);
+    }
+    if (columns.has("row_version")) set.push('"row_version" = "row_version" + 1');
+    const filter = scopeFilter(table, scope);
+    const where = [...filter.sql, '"id" = ?'];
+    const whereParams: SqlValue[] = [...filter.params, id];
+    if (expected !== undefined) {
+      where.push(`${column(table, "row_version")} = ?`);
+      whereParams.push(expected);
+    }
+    const { changes } = await driver.run(
+      `UPDATE "${table}" SET ${set.join(", ")} WHERE ${where.join(" AND ")}`,
+      [...params, ...whereParams],
+    );
+    if (changes === 0) {
+      const exists = (await list(scope, table, { where: { id }, limit: 1 })).length > 0;
+      throw new StorageError(exists ? "conflict" : "not_found", exists ? "row was changed" : "row not found");
+    }
+  }
+
+  async function remove(scope: Scope, table: string, id: string): Promise<void> {
+    if (!REMOVABLE.has(table)) throw new StorageError("invalid", "rows in this table cannot be deleted");
+    const filter = scopeFilter(table, scope);
+    const { changes } = await driver.run(
+      `DELETE FROM "${table}" WHERE ${[...filter.sql, '"id" = ?'].join(" AND ")}`,
+      [...filter.params, id],
+    );
+    if (changes === 0) throw new StorageError("not_found", "row not found");
+  }
+
+  // One connection: every unit of work waits for the previous one.
+  let tail: Promise<unknown> = Promise.resolve();
+  let closed = false;
+  function exclusive<T>(work: () => Promise<T>): Promise<T> {
+    if (closed) return Promise.reject(new StorageError("closed", "storage is closed"));
+    const result = tail.then(work).catch((e: unknown) => { throw toStorageError(e); });
+    tail = result.catch(() => undefined);
+    return result;
+  }
+
+  function run<T>(scope: Scope, begin: string, work: (tx: Transaction) => Promise<T>): Promise<T> {
+    const own: Scope = { ...scope };
+    return exclusive(async () => {
+      if (!own.pharmacyId) throw new StorageError("invalid", "pharmacyId is required");
+      let open = true;
+      const pending: Promise<unknown>[] = [];
+      const guard = <R>(op: () => Promise<R>): Promise<R> => {
+        if (!open) return Promise.reject(new StorageError("closed", "transaction already finished"));
+        const p = op().catch((e: unknown) => { throw toStorageError(e); });
+        pending.push(p);
+        return p;
+      };
+      const tx: Transaction = {
+        get: (t, id) => guard(async () => (await list(own, t, { where: { id }, limit: 1 }))[0]),
+        list: (t, o) => guard(() => list(own, t, o)),
+        insert: (t, v) => guard(() => insert(own, t, v)),
+        update: (t, id, p, v) => guard(() => update(own, t, id, p, v)),
+        remove: (t, id) => guard(() => remove(own, t, id)),
+      };
+      await driver.exec(begin);
+      try {
+        const result = await work(tx);
+        open = false;
+        await Promise.all(pending); // a forgotten `await` must not commit a failed step
+        await driver.exec("COMMIT");
+        return result;
+      } catch (error) {
+        open = false;
+        await Promise.allSettled(pending);
+        await driver.exec("ROLLBACK").catch(() => undefined);
+        throw error;
+      }
+    });
+  }
+
+  return {
+    createPharmacy: (values) => exclusive(async () => {
+      const id = newId();
+      const time = now();
+      await driver.run(
+        "INSERT INTO pharmacies (id, name, currency_code, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
+        [id, checkValue(values.name), checkValue(values.currency_code), time, time],
+      );
+      return id;
+    }),
+    read: (scope, work) => run(scope, "BEGIN", ({ get, list: l }) => work({ get, list: l })),
+    transaction: (scope, work) => run(scope, "BEGIN IMMEDIATE", work),
+    close: async () => {
+      if (closed) return;
+      const done = exclusive(() => driver.close());
+      closed = true;
+      await done;
+    },
+  };
+}
