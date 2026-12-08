@@ -17,4 +17,5 @@
 
 ## Stage status
 - Stage 1: foundation complete: workspace, strict TypeScript, CI, logging, FEFO allocation with unit tests.
+- Stage 2.1: database architecture draft in docs/db/DATABASE-ARCHITECTURE.md (pending owner approval).
 - Not implemented: database, security, UI, backend, sync, licensing.
