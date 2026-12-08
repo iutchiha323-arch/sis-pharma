@@ -28,3 +28,10 @@
 - Not enforced by the schema (service layer): header totals vs lines, balance/movement updates, return amounts, role checks.
 - Not covered yet: purchase orders / partial receiving, items without an expiry date.
 - No migration runner (2.3), no encryption (2.5), no audit HMAC columns (2.8).
+
+## Stage 2.3 — migrations (pending owner review)
+- Add schema/NNNN_name.sql (optional .down.sql), then: pnpm --filter @sis/db gen. Never edit an applied file.
+- One transaction per migration; rollback only where a .down.sql exists (0001 has none: it would destroy data).
+- Checksum detects accidental edits only, it is not tamper protection.
+- Not covered: table rebuilds needing foreign_keys=OFF, pre-migration backup (Stage 9),
+  verification on the real Android/Windows drivers (2.4 / 2.5).
