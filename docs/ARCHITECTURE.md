@@ -19,3 +19,12 @@
 - Stage 1: foundation complete: workspace, strict TypeScript, CI, logging, FEFO allocation with unit tests.
 - Stage 2.1: database architecture draft in docs/db/DATABASE-ARCHITECTURE.md (pending owner approval).
 - Not implemented: database, security, UI, backend, sync, licensing.
+
+## Stage 2.2 — schema (pending owner review)
+- packages/db/schema/0001_initial.sql: groups A+B+C. Tests: packages/db/test (node:sqlite, unencrypted).
+- Every connection must set: foreign_keys=ON, recursive_triggers=ON (plus WAL, synchronous=FULL for files).
+- Owner approved 2.1 by requesting 2.2: UUIDv7, integer money, A+B+C only. No default currency.
+- Deviation: purchase invoice_no is unique per supplier, not per pharmacy.
+- Not enforced by the schema (service layer): header totals vs lines, balance/movement updates, return amounts, role checks.
+- Not covered yet: purchase orders / partial receiving, items without an expiry date.
+- No migration runner (2.3), no encryption (2.5), no audit HMAC columns (2.8).
