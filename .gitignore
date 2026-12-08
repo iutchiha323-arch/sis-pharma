@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.expo/
+*.log
+.env
+.env.*
+*.keystore
+*.jks
+*.db
+*.sqlite
+coverage/
+.DS_Store
