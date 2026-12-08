@@ -10,3 +10,5 @@ dist/
 *.sqlite
 coverage/
 .DS_Store
+
+!.env.example
