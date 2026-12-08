@@ -1,0 +1,10 @@
+{
+  "expo": {
+    "name": "SIS PHARMA",
+    "slug": "sis-pharma",
+    "version": "0.0.1",
+    "orientation": "default",
+    "android": { "package": "com.sispharma.app", "allowBackup": false },
+    "plugins": [["expo-sqlite", { "useSQLCipher": true }], "expo-secure-store"]
+  }
+}

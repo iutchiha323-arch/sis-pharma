@@ -43,3 +43,11 @@
 - Not yet provided: Android/Windows drivers (chosen with SQLCipher in 2.5), password verification
   access (2.6), permission checks (2.7), audit writing (2.8). Tests use node:sqlite only.
 - No joins/aggregates yet: add named methods in this layer when a feature needs them.
+
+## Stage 2.5 — SQLCipher (NOT COMPLETE)
+- Android: expo-sqlite with useSQLCipher, random 256-bit raw key in expo-secure-store, fails closed.
+- Pending: production APK build and all checks passing on a real device, including after reboot.
+- Pending: Windows (desktop framework not chosen/tested).
+- Web: no equivalent guarantee.
+- Limitation: losing the key (uninstall, clear data, new phone) makes the database unreadable.
+  No recovery exists until backup/restore (Stage 9).
