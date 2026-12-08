@@ -12,3 +12,5 @@ coverage/
 .DS_Store
 
 !.env.example
+
+apps/mobile/android/
