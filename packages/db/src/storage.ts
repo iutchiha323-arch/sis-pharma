@@ -2,6 +2,8 @@ import { StorageError, toStorageError } from "./errors.ts";
 import { migrate, type Migration, type MigrationDb } from "./migrator.ts";
 import { ACCESS_POLICY, isList, type PermissionList, type TablePolicy } from "./access-policy.ts";
 import { migrations as bundled } from "./migrations.generated.ts";
+import { assertAuditSigner, signAuditRow, type AuditSigner } from "./audit-canonical.ts";
+import { normalizeAuditEvent, type AuditEvent, type AuditReceipt } from "./audit-event.ts";
 
 export type SqlValue = string | number | null;
 export type Row = Record<string, SqlValue>;
@@ -51,6 +53,13 @@ export interface Transaction extends Reader {
   insert(table: string, values: Row): Promise<string>;
   update(table: string, id: string, patch: Row, expectedVersion?: number): Promise<void>;
   remove(table: string, id: string): Promise<void>;
+  /**
+   * Task 2.8.2.3. Appends one signed, chained row to `audit_events` INSIDE this transaction: if the transaction rolls back,
+   * the event is gone with it. `seq`, `prev_hmac`, `hmac` and `hmac_version` are computed here; user, device and time come from
+   * the scope and the clock, never from the caller. Needs `StorageOptions.audit` (else StorageError("invalid")).
+   * No permission is needed to record an event; reading them needs `audit.view`. Never put secrets in `metadata`.
+   */
+  audit(event: AuditEvent): Promise<AuditReceipt>;
 }
 
 /** Roles and permissions to install (task 2.7.1). Same shape as AccessCatalog in @sis/core. */
@@ -148,6 +157,8 @@ export interface StorageOptions {
   migrations?: readonly Migration[];
   now?: () => number;
   newId?: () => string;
+  /** Signs audit rows (task 2.8.2.3). Without it `tx.audit()` refuses. Its key must never be logged or stored in the database. */
+  audit?: AuditSigner;
 }
 
 const OPS = { ne: "<>", lt: "<", lte: "<=", gt: ">", gte: ">=", like: "LIKE" } as const;
@@ -265,6 +276,8 @@ const GRANTED_SQL =
 export async function openStorage(driver: SqlDriver, options: StorageOptions = {}): Promise<Storage> {
   const now = options.now ?? Date.now;
   const newId = options.newId ?? (() => uuidv7(now()));
+  const signer = options.audit;
+  if (signer !== undefined) assertAuditSigner(signer); // before anything touches the database
   await driver.exec("PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL;");
   await migrate(driver, options.migrations ?? bundled, now);
 
@@ -366,6 +379,7 @@ export async function openStorage(driver: SqlDriver, options: StorageOptions = {
     const columns = columnsOf(table);
     reject(values, MANAGED);
     if (table === "pharmacies") throw new StorageError("invalid", "use createPharmacy");
+    if (table === "audit_events") throw new StorageError("invalid", "use tx.audit"); // rows must be signed and chained
     if (!columns.has("pharmacy_id") && !SHARED.has(table)) throw new StorageError("invalid", "table has no pharmacy scope");
     const time = now();
     const row: Row = { id: newId(), ...values };
@@ -436,6 +450,47 @@ export async function openStorage(driver: SqlDriver, options: StorageOptions = {
     return result;
   }
 
+  /**
+   * Task 2.8.2.3. Needs an open write transaction. Appends the next row of this pharmacy's chain: seq = last + 1, prev_hmac = hmac of the
+   * last row (null for the first signed row, also after unsigned legacy rows), then signs the exact stored fields.
+   * Refuses to extend a chain whose last row is unsigned while an earlier row is signed (that is tampering, not legacy).
+   */
+  async function appendAudit(scope: Scope, event: AuditEvent): Promise<AuditReceipt> {
+    if (signer === undefined) throw new StorageError("invalid", "audit signer is not configured");
+    const e = normalizeAuditEvent(event);
+    const last = (await driver.all("SELECT seq, hmac FROM audit_events WHERE pharmacy_id = ? ORDER BY seq DESC LIMIT 1", [scope.pharmacyId]))[0];
+    let seq = 1;
+    let prevHmac: string | null = null;
+    if (last) {
+      seq = Number(last["seq"]) + 1;
+      prevHmac = last["hmac"] === null ? null : String(last["hmac"]);
+      if (prevHmac === null) {
+        const signedBefore = await driver.all("SELECT 1 AS x FROM audit_events WHERE pharmacy_id = ? AND hmac IS NOT NULL LIMIT 1", [scope.pharmacyId]);
+        if (signedBefore.length > 0) throw new StorageError("rule", "audit_chain_broken");
+      }
+    }
+    const row = {
+      id: newId(), pharmacyId: scope.pharmacyId, seq,
+      userId: scope.userId || null, action: e.action, entityType: e.entityType, entityId: e.entityId,
+      outcome: e.outcome, metadata: e.metadata, createdAt: now(),
+      createdBy: scope.userId || null, originDeviceId: scope.deviceId ?? null, prevHmac,
+    };
+    let signed: { hmac: string; hmacVersion: number };
+    try {
+      signed = signAuditRow(signer, row);
+    } catch (error) {
+      if (error instanceof StorageError) throw error;
+      throw new StorageError("invalid", "audit signing failed"); // no cause: it could carry key material
+    }
+    await driver.run(
+      "INSERT INTO audit_events (id, pharmacy_id, seq, user_id, action, entity_type, entity_id, outcome, metadata, created_at, created_by, origin_device_id, prev_hmac, hmac, hmac_version) " +
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      [row.id, row.pharmacyId, row.seq, row.userId, row.action, row.entityType, row.entityId, row.outcome, row.metadata, row.createdAt,
+        row.createdBy, row.originDeviceId, row.prevHmac, signed.hmac, signed.hmacVersion],
+    );
+    return { id: row.id, seq, hmac: signed.hmac };
+  }
+
   /** `internal` is for named methods of this layer (they are their own authority): no permission check, scope still applies. */
   function run<T>(scope: Scope, begin: string, work: (tx: Transaction) => Promise<T>, internal = false): Promise<T> {
     const own: Scope = { ...scope };
@@ -445,6 +500,7 @@ export async function openStorage(driver: SqlDriver, options: StorageOptions = {
       let open = true;
       let actor: Actor = SYSTEM_ACTOR;
       const pending: Promise<unknown>[] = [];
+      let auditTail: Promise<unknown> = Promise.resolve(); // two audit() calls without `await` must not read the same "last row"
       const guard = <R>(op: () => Promise<R>): Promise<R> => {
         if (!open) return Promise.reject(new StorageError("closed", "transaction already finished"));
         const p = op().catch((e: unknown) => { throw toStorageError(e); });
@@ -457,6 +513,11 @@ export async function openStorage(driver: SqlDriver, options: StorageOptions = {
         insert: (t, v) => guard(async () => { writeAccess(t, "insert", v, actor); return insert(own, t, v); }),
         update: (t, id, p, v) => guard(async () => { writeAccess(t, "update", p, actor); return update(own, t, id, p, v); }),
         remove: (t, id) => guard(async () => { writeAccess(t, "remove", undefined, actor); return remove(own, t, id); }),
+        audit: (event) => guard(() => {
+          const step = auditTail.then(() => appendAudit(own, event));
+          auditTail = step.catch(() => undefined);
+          return step;
+        }),
         can: (code) => holds(actor, code),
         require: (code) => { if (!holds(actor, code)) throw forbidden(code); },
       };
