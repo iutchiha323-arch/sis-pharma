@@ -15,7 +15,7 @@ export class StorageError extends Error {
 }
 
 const RULES =
-  /append_only|no_physical_delete|must_start_as_draft|invalid_status_change|posted_record_is_immutable|parent_not_draft|batch_product_mismatch|batch_expired_or_inactive|sale_lines_incomplete|invalid_return/;
+  /append_only|no_physical_delete|must_start_as_draft|invalid_status_change|posted_record_is_immutable|parent_not_draft|batch_product_mismatch|batch_expired_or_inactive|sale_lines_incomplete|invalid_return|audit_unsigned|audit_chain_broken/;
 
 /** Maps driver errors to stable codes. The message never contains row values. */
 export function toStorageError(cause: unknown): StorageError {
