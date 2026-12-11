@@ -41,9 +41,24 @@ export interface Transaction extends Reader {
   remove(table: string, id: string): Promise<void>;
 }
 
+export interface FirstOwnerSetup {
+  pharmacy: { name: string; currency_code: string };
+  /** `password_hash` is an already computed Argon2id string. This layer never sees a password. */
+  owner: { username: string; display_name: string; password_hash: string };
+}
+
+export interface FirstOwnerResult { pharmacyId: string; userId: string; roleId: string }
+
 export interface Storage {
   /** First-run setup: creates the pharmacy row and returns its id. */
   createPharmacy(values: { name: string; currency_code: string }): Promise<string>;
+  /** True once any user exists. The app uses it to decide between first-run setup and login. */
+  hasAnyUser(): Promise<boolean>;
+  /**
+   * First-run only (task 2.6.4): pharmacy + first user + "owner" role + link, in ONE transaction.
+   * Throws StorageError("already_setup") if any user exists. The role has no permissions yet (task 2.7.1).
+   */
+  setupFirstOwner(values: FirstOwnerSetup): Promise<FirstOwnerResult>;
   read<T>(scope: Scope, work: (reader: Reader) => Promise<T>): Promise<T>;
   /** Atomic. Do NOT call storage.* inside `work` (it would wait on itself); use `tx`. */
   transaction<T>(scope: Scope, work: (tx: Transaction) => Promise<T>): Promise<T>;
@@ -278,6 +293,43 @@ export async function openStorage(driver: SqlDriver, options: StorageOptions = {
         [id, checkValue(values.name), checkValue(values.currency_code), time, time],
       );
       return id;
+    }),
+    hasAnyUser: () => exclusive(async () => (await driver.all("SELECT 1 AS x FROM users LIMIT 1")).length > 0),
+    setupFirstOwner: (values) => exclusive(async () => {
+      const name = checkValue(values.pharmacy.name);
+      const currency = checkValue(values.pharmacy.currency_code);
+      const username = checkValue(values.owner.username);
+      const displayName = checkValue(values.owner.display_name);
+      const passwordHash = checkValue(values.owner.password_hash);
+      const time = now();
+      const ids = { pharmacyId: newId(), userId: newId(), roleId: newId() };
+      await driver.exec("BEGIN IMMEDIATE");
+      try {
+        if ((await driver.all("SELECT 1 AS x FROM users LIMIT 1")).length > 0) {
+          throw new StorageError("already_setup", "setup was already completed");
+        }
+        await driver.run(
+          "INSERT INTO pharmacies (id, name, currency_code, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
+          [ids.pharmacyId, name, currency, time, time],
+        );
+        await driver.run(
+          "INSERT INTO users (id, pharmacy_id, username, display_name, password_hash, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+          [ids.userId, ids.pharmacyId, username, displayName, passwordHash, time, time],
+        );
+        await driver.run(
+          "INSERT INTO roles (id, pharmacy_id, name, created_at, updated_at) VALUES (?, ?, 'owner', ?, ?)",
+          [ids.roleId, ids.pharmacyId, time, time],
+        );
+        await driver.run(
+          "INSERT INTO user_roles (id, pharmacy_id, user_id, role_id, created_at) VALUES (?, ?, ?, ?, ?)",
+          [newId(), ids.pharmacyId, ids.userId, ids.roleId, time],
+        );
+        await driver.exec("COMMIT");
+        return ids;
+      } catch (error) {
+        await driver.exec("ROLLBACK").catch(() => undefined);
+        throw error;
+      }
     }),
     read: (scope, work) => run(scope, "BEGIN", ({ get, list: l }) => work({ get, list: l })),
     transaction: (scope, work) => run(scope, "BEGIN IMMEDIATE", work),

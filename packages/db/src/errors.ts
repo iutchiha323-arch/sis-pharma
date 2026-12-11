@@ -1,6 +1,6 @@
 export type StorageErrorCode =
   | "unique" | "foreign_key" | "check" | "rule" | "busy"
-  | "not_found" | "conflict" | "invalid" | "closed" | "unknown";
+  | "not_found" | "conflict" | "invalid" | "closed" | "already_setup" | "unknown";
 
 export class StorageError extends Error {
   readonly code: StorageErrorCode;

@@ -58,3 +58,11 @@
 - Pending: APK build, then the three Argon2 lines on the verification screen must pass on a device.
 - Pending: measure the hashing time and decide whether DEFAULT_PARAMS need to change.
 - Not covered: web and Windows engines (stage 3).
+
+## Stage 2.6.4 — first owner account
+- `Storage.setupFirstOwner`: pharmacy + first user + `owner` role + link in ONE transaction; refuses if any user exists.
+  `Storage.hasAnyUser` tells the app whether to show first-run setup or login.
+- `createFirstOwner` (@sis/core) validates and normalizes the input, hashes the password with the injected Argon2id engine,
+  and passes only the hash down. Currency has no default. The first user has `created_by = NULL` (system setup).
+- The `owner` role has NO permissions yet: they are defined in 2.7.1. Until then the role is only a marker.
+- Not covered: the setup screen (3.5), login (2.6.5), password recovery for a forgotten owner password.
