@@ -29,14 +29,25 @@ export async function runChecks(): Promise<Check[]> {
     add("SQLCipher موجود وفُتحت القاعدة بالمفتاح الصحيح", true);
 
     const saved = await SecureStore.getItemAsync(PHARMACY);
+    let pharmacyId: string;
     if (saved) {
+      pharmacyId = saved;
       const row = await storage.read({ pharmacyId: saved, system: true }, (r) => r.get("pharmacies", saved));
       add("البيانات باقية من تشغيل سابق", row !== undefined);
     } else {
-      const id = await storage.createPharmacy({ name: "VERIFY-PLAINTEXT-MARKER", currency_code: "YER" });
-      await SecureStore.setItemAsync(PHARMACY, id);
+      pharmacyId = await storage.createPharmacy({ name: "VERIFY-PLAINTEXT-MARKER", currency_code: "YER" });
+      await SecureStore.setItemAsync(PHARMACY, pharmacyId);
       checks.push({ label: "أعد تشغيل الهاتف ثم افتح التطبيق للتحقق من بقاء البيانات", state: "pending" });
     }
+
+    // Task 2.8.2.7: two signed audit events on the device. They must carry a 64-hex HMAC and follow each other in the chain
+    // (this also runs the audit triggers of migration 0004 on SQLite for Android with SQLCipher).
+    const scope = { pharmacyId, system: true as const };
+    const first = await storage.transaction(scope, (tx) => tx.audit({ action: "verify.audit_signature" }));
+    const second = await storage.transaction(scope, (tx) => tx.audit({ action: "verify.audit_signature" }));
+    const HEX64 = /^[0-9a-f]{64}$/;
+    add("سجل التدقيق يُوقَّع بـ HMAC وتتصل صفوفه ببعضها",
+      HEX64.test(first.hmac) && HEX64.test(second.hmac) && first.hmac !== second.hmac && second.seq === first.seq + 1);
     await storage.close();
 
     const header = (await databaseFile(NAME).bytes()).slice(0, 16);

@@ -3,6 +3,7 @@ import { File } from "expo-file-system";
 import * as SecureStore from "expo-secure-store";
 import * as SQLite from "expo-sqlite";
 import { openEncryptedDriver, openStorage, type SqlDriver, type Storage } from "@sis/db";
+import { loadAuditSigner } from "./audit-signer";
 
 // Hermes has no global crypto; the storage layer needs it for UUIDv7.
 const g = globalThis as { crypto?: unknown };
@@ -23,9 +24,13 @@ export async function connect(name: string): Promise<SqlDriver> {
   };
 }
 
-/** The only way the app opens its database. The key lives in Android Keystore-backed storage. */
+/**
+ * The only way the app opens its database. The keys live in Android Keystore-backed storage:
+ * `dbkey.<name>` encrypts the database, `auditkey.<name>` signs the audit chain (task 2.8.2.7, temporary until 2.9.1).
+ */
 export async function openAppStorage(name = "sis-pharma.db"): Promise<Storage> {
   const keyName = `dbkey.${name}`;
+  const auditKeyName = `auditkey.${name}`;
   const driver = await openEncryptedDriver({
     connect: () => connect(name),
     databaseExists: async () => databaseFile(name).exists,
@@ -36,7 +41,19 @@ export async function openAppStorage(name = "sis-pharma.db"): Promise<Storage> {
     randomBytes: (n) => Crypto.getRandomBytes(n),
   });
   try {
-    return await openStorage(driver);
+    const audit = await loadAuditSigner({
+      driver,
+      keyStore: {
+        get: () => SecureStore.getItemAsync(auditKeyName),
+        set: (key) => SecureStore.setItemAsync(auditKeyName, key),
+      },
+      randomBytes: (n) => Crypto.getRandomBytes(n),
+    });
+    return await openStorage(driver, {
+      audit,
+      // Only the stable error code is logged: never a message, a value or a key.
+      onAuditFailure: (error) => console.warn(`[audit] event not recorded (${error.code})`),
+    });
   } catch (error) {
     await driver.close().catch(() => undefined);
     throw error;
