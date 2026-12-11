@@ -114,3 +114,14 @@
   the exact per-operation rules belong to the services of stage 4. Row limits ("own") are applied to reads only, not to writes.
   The policy is a reasonable first mapping: the owner should review it (see the list of questions in the task report).
   No audit of refusals yet (2.8). Not run on a real device (node:sqlite only).
+
+## Stage 2.8.1 — audit HMAC columns (columns only)
+- Migration `0003_audit_hmac_columns`: `audit_events` gains `prev_hmac`, `hmac` (lowercase hex, exactly 64 characters, HMAC-SHA-256)
+  and `hmac_version` (integer >= 1, so the signing key can be rotated). All three are nullable; malformed values are refused by CHECK.
+- Nothing computes or writes the HMAC yet (2.8.2) and nothing verifies the chain (2.8.3). The key itself belongs to 2.9.1.
+- Rows written before 0003 keep NULL: the table is append-only, so they cannot be back-filled. Task 2.8.3 must treat NULL rows
+  before the first signed row as "legacy, unsigned", and a NULL row after a signed one as tampering.
+- 0003 has NO down script on purpose: dropping the columns would erase the integrity chain. `rollbackTo` refuses to cross it.
+- The old migrator test "rollback works only where a down script exists" now rolls back to the last real migration instead of version 1.
+- Not decided here (2.8.2): whether new rows must be signed (NOT NULL / trigger) and whether the database itself checks the link to the previous row.
+- Verification: node:sqlite tests only (`packages/db/test/audit-hmac-columns.test.ts`). Not run on a real device.

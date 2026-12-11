@@ -61,13 +61,14 @@ test("rollback works only where a down script exists", async () => {
   const list = [...migrations, extra("CREATE TABLE tmp (x);", "DROP TABLE tmp;")];
   await migrate(db, list);
   addPharmacy(raw);
-  await rollbackTo(db, list, 1);
-  assert.equal(await currentVersion(db, list), 1);
+  // Roll back only the test migration: real migrations such as 0003 (audit HMAC) have no down script on purpose.
+  await rollbackTo(db, list, n);
+  assert.equal(await currentVersion(db, list), n);
   assert.equal(count(raw), 1);
   await migrate(db, list);
   const noDown = [...list, { version: n + 2, name: "u", up: "CREATE TABLE keep (x);" }];
   await migrate(db, noDown);
-  await assert.rejects(rollbackTo(db, noDown, 1), /cannot be rolled back/);
+  await assert.rejects(rollbackTo(db, noDown, n), /cannot be rolled back/);
   assert.equal(await currentVersion(db, noDown), n + 2);
 });
 
