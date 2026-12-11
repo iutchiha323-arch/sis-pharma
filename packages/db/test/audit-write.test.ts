@@ -6,6 +6,7 @@ import {
 } from "../src/index.ts";
 // Test only: the real signer of @sis/core. Nothing in src/ imports core.
 import { createHmacSigner } from "../../core/src/hmac.ts";
+import { insertLegacyAuditRow, insertRawAuditRow } from "./helpers/audit-rows.ts";
 
 const HASH = "$argon2id$v=19$m=19456,t=2,p=1$AQEBAQEBAQEBAQEBAQEBAQ$AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI";
 const KEY = "0123456789abcdef".repeat(4);
@@ -184,9 +185,7 @@ test("user, creator and time come from the scope and the clock; a user with no p
 
 test("unsigned legacy rows: the first new row is the first signed row (prev_hmac null) and continues the seq", async () => {
   const { storage, scope, rows, pharmacyId, db } = await withPharmacy();
-  const legacy = (n: number) => db.prepare(
-    "INSERT INTO audit_events (id, pharmacy_id, seq, action, outcome, created_at) VALUES (?, ?, ?, 'old.event', 'success', 1)",
-  ).run(`00000000-0000-0000-0000-${String(n).padStart(12, "0")}`, pharmacyId, n);
+  const legacy = (n: number) => insertLegacyAuditRow(db, pharmacyId, { seq: n });
   legacy(1);
   legacy(2);
   await storage.transaction(scope, (tx) => tx.audit({ action: "test.new" }));
@@ -201,8 +200,7 @@ test("unsigned legacy rows: the first new row is the first signed row (prev_hmac
 test("an unsigned row AFTER a signed one is tampering: audit refuses to extend the chain", async () => {
   const { storage, scope, rows, pharmacyId, db } = await withPharmacy();
   await storage.transaction(scope, (tx) => tx.audit({ action: "test.signed" }));
-  db.prepare("INSERT INTO audit_events (id, pharmacy_id, seq, action, outcome, created_at) VALUES (?, ?, 2, 'forged.row', 'success', 1)")
-    .run("00000000-0000-0000-0000-0000000000ff", pharmacyId);
+  insertRawAuditRow(db, pharmacyId, { id: "00000000-0000-0000-0000-0000000000ff", seq: 2, action: "forged.row" });
   await assert.rejects(storage.transaction(scope, (tx) => tx.audit({ action: "test.next" })), code("rule"));
   assert.equal(rows(pharmacyId).length, 2);
 });

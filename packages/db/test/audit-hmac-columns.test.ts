@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { migrate, migrations, rollbackTo, type MigrationDb } from "../src/index.ts";
+import { insertRawAuditRow } from "./helpers/audit-rows.ts";
 
 const PHARMACY = "00000000-0000-0000-0000-000000000001";
 const HEX64 = "a1".repeat(32);
@@ -19,16 +20,8 @@ function addPharmacy(raw: DatabaseSync) {
   raw.exec(`INSERT INTO pharmacies (id,name,currency_code,created_at,updated_at) VALUES ('${PHARMACY}','P','YER',1,1)`);
 }
 
-let counter = 0;
 function addEvent(raw: DatabaseSync, extra: Record<string, string | number | null> = {}) {
-  counter += 1;
-  const row: Record<string, string | number | null> = {
-    id: `00000000-0000-0000-0000-${String(counter).padStart(12, "0")}`,
-    pharmacy_id: PHARMACY, seq: counter, action: "test", outcome: "success", created_at: 1, ...extra,
-  };
-  const keys = Object.keys(row);
-  raw.prepare(`INSERT INTO audit_events (${keys.join(",")}) VALUES (${keys.map(() => "?").join(",")})`)
-    .run(...keys.map((k) => row[k] as string | number | null));
+  insertRawAuditRow(raw, PHARMACY, extra);
 }
 
 test("0003 adds the three HMAC columns, all nullable", async () => {
