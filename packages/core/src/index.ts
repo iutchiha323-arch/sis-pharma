@@ -1,3 +1,4 @@
-export * from "./fefo.js";
-export * from "./logger.js";
-export * from "./password.js";
+export * from "./argon2-native.ts";
+export * from "./fefo.ts";
+export * from "./logger.ts";
+export * from "./password.ts";

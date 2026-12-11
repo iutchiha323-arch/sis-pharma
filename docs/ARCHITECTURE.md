@@ -51,3 +51,10 @@
 - Web: no equivalent guarantee.
 - Limitation: losing the key (uninstall, clear data, new phone) makes the database unreadable.
   No recovery exists until backup/restore (Stage 9).
+
+## Stage 2.6.3 — Argon2id on Android (NOT VERIFIED ON DEVICE)
+- `Argon2idEngine` (2.6.2) is implemented by the Kotlin module `SisArgon2` through `createNativeEngine`.
+- @sis/core now exports `.ts` paths (same convention as @sis/db) so Metro can bundle it.
+- Pending: APK build, then the three Argon2 lines on the verification screen must pass on a device.
+- Pending: measure the hashing time and decide whether DEFAULT_PARAMS need to change.
+- Not covered: web and Windows engines (stage 3).

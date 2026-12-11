@@ -23,3 +23,9 @@ that is written in task 2.6.3.
 - Android build and execution on a real device (tasks 2.6.3 and 3.6).
 - Web and Windows implementations (stage 3).
 - Hashing parameters (chosen in task 2.6.2 and measured on a device).
+
+## Android engine (task 2.6.3)
+- Local Expo module `apps/mobile/modules/sis-argon2` (Kotlin, wraps argon2kt 1.6.0). Autolinked from `modules/`.
+- JS bridge and its tests: `packages/core/src/argon2-native.ts`. Bytes cross as hex; limits are checked on both sides.
+- Not verified until the APK is built and `verify-argon2.ts` passes on a real device
+  (reference vector, timing of the default parameters, right/wrong password).

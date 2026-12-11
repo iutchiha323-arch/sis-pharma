@@ -1,0 +1,20 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'expo.modules.sisargon2'
+version = '0.0.1'
+
+android {
+  namespace "expo.modules.sisargon2"
+  defaultConfig {
+    versionCode 1
+    versionName "0.0.1"
+  }
+}
+
+dependencies {
+  // MIT. Decision and checks: docs/security/ARGON2ID-LIBRARY.md (task 2.6.1)
+  implementation "com.lambdapioneer.argon2kt:argon2kt:1.6.0"
+}
