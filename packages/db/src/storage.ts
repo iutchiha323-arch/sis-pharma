@@ -3,6 +3,7 @@ import { migrate, type Migration, type MigrationDb } from "./migrator.ts";
 import { ACCESS_POLICY, isList, type PermissionList, type TablePolicy } from "./access-policy.ts";
 import { migrations as bundled } from "./migrations.generated.ts";
 import { assertAuditSigner, signAuditRow, type AuditSigner } from "./audit-canonical.ts";
+import { verifyAuditChain as checkAuditChain, type AuditChainIssue, type AuditChainRow, type AuditChainState } from "./audit-verify.ts";
 import { normalizeAuditEvent, type AuditEvent, type AuditReceipt } from "./audit-event.ts";
 import { accessInstallEvent, loginAttemptEvent, ownerSetupEvent, passwordReplaceEvent, sessionCreateEvent, sessionRevokeAllEvent, sessionRevokeEvent } from "./audit-named.ts";
 
@@ -112,6 +113,36 @@ export interface SessionRecord {
 /** Task 2.8.2.4. Names the operation, so a refusal or failure is recorded under it. Never put secrets here. */
 export type AuditOperation = Pick<AuditEvent, "action" | "entityType" | "entityId">;
 
+
+/** Task 2.8.3.2. What `storage.verifyAuditChain` reads and how. */
+export interface AuditVerifyOptions {
+  /** Rows read per query, 1..1000 (default 500). Memory stays bounded by this, whatever the size of the log. */
+  batchSize?: number;
+  /** Findings kept in the result (default 100). `issuesTotal` always counts all of them. */
+  maxIssues?: number;
+}
+
+/** Task 2.8.3.2. Summary of one verification of a pharmacy's audit chain. It never contains a field value or a key. */
+export interface AuditVerification {
+  /** True only if no finding at all. A true here does NOT prove the end of the log is intact (task 2.8.3.3). */
+  ok: boolean;
+  checked: number;
+  signed: number;
+  unsigned: number;
+  issuesTotal: number;
+  /** The first finding in chain order, or null. */
+  firstIssue: AuditChainIssue | null;
+  issues: AuditChainIssue[];
+  /** `seq` and `hmac` of the last row read (0 and null for an empty log). Task 2.8.3.3 compares them with a stored checkpoint. */
+  lastSeq: number;
+  lastHmac: string | null;
+}
+
+/** Task 2.8.3.2. Recorded as "denied" if the caller lacks `audit.view`. */
+const AUDIT_VERIFY_OPERATION: AuditOperation = { action: "audit.verify", entityType: "audit_chain", entityId: null };
+const AUDIT_VERIFY_DEFAULT_BATCH = 500;
+const AUDIT_VERIFY_DEFAULT_MAX_ISSUES = 100;
+
 export interface Storage {
   /** First-run setup: creates the pharmacy row and returns its id. */
   createPharmacy(values: { name: string; currency_code: string }): Promise<string>;
@@ -159,6 +190,13 @@ export interface Storage {
    * transaction. The caller always gets the original error. Calls with no user and no `system` are refused and not recorded.
    */
   transaction<T>(scope: Scope, work: (tx: Transaction) => Promise<T>, operation?: AuditOperation): Promise<T>;
+  /**
+   * Task 2.8.3.2. Checks the whole audit chain of `scope.pharmacyId` (needs `audit.view`, or a system scope). Reads in batches
+   * ordered by `seq`, each batch in its own short read, so the log is never held in memory and other work is not blocked for
+   * the whole scan. Rows appended while it runs are simply checked too. Throws StorageError("invalid") if no signer was given
+   * to openStorage (`audit` or `auditVerifiers`) or an option is bad; a tampered row is a finding, never an error.
+   */
+  verifyAuditChain(scope: Scope, options?: AuditVerifyOptions): Promise<AuditVerification>;
   close(): Promise<void>;
 }
 
@@ -168,6 +206,11 @@ export interface StorageOptions {
   newId?: () => string;
   /** Signs audit rows (task 2.8.2.3). Without it `tx.audit()` refuses. Its key must never be logged or stored in the database. */
   audit?: AuditSigner;
+  /**
+   * Task 2.8.3.2. Signers of OLDER key versions, used only to check rows (never to write). Each needs a version different from
+   * `audit` and from each other. A row whose version has no signer here is reported as `unknown_key_version`.
+   */
+  auditVerifiers?: readonly AuditSigner[];
   /** Task 2.8.2.4. Told when a refusal or failure could not be recorded. */
   onAuditFailure?: (error: StorageError) => void;
 }
@@ -292,6 +335,12 @@ export async function openStorage(driver: SqlDriver, options: StorageOptions = {
   const newId = options.newId ?? (() => uuidv7(now()));
   const signer = options.audit;
   if (signer !== undefined) assertAuditSigner(signer); // before anything touches the database
+  const verifiers: AuditSigner[] = signer === undefined ? [] : [signer];
+  for (const extra of options.auditVerifiers ?? []) {
+    assertAuditSigner(extra);
+    if (verifiers.some((v) => v.version === extra.version)) throw new StorageError("invalid", "two audit signers with the same version");
+    verifiers.push(extra);
+  }
   await driver.exec("PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL;");
   await migrate(driver, options.migrations ?? bundled, now);
 
@@ -672,6 +721,48 @@ export async function openStorage(driver: SqlDriver, options: StorageOptions = {
     }
   }
 
+  /** Task 2.8.3.2. One batch per read: the connection is free between batches. */
+  async function verifyChain(scope: Scope, o: AuditVerifyOptions = {}): Promise<AuditVerification> {
+    if (verifiers.length === 0) throw new StorageError("invalid", "audit signer is not configured");
+    const batchSize = o.batchSize ?? AUDIT_VERIFY_DEFAULT_BATCH;
+    const maxIssues = o.maxIssues ?? AUDIT_VERIFY_DEFAULT_MAX_ISSUES;
+    if (!Number.isInteger(batchSize) || batchSize < 1 || batchSize > 1000) throw new StorageError("invalid", "batchSize must be 1..1000");
+    if (!Number.isSafeInteger(maxIssues) || maxIssues < 1) throw new StorageError("invalid", "maxIssues must be an integer >= 1");
+    const total = { checked: 0, signed: 0, unsigned: 0, issuesTotal: 0 };
+    const issues: AuditChainIssue[] = [];
+    let state: AuditChainState | undefined;
+    let after = 0;
+    let lastSeq = 0;
+    let lastHmac: string | null = null;
+    for (;;) {
+      const rows = await run(scope, "BEGIN", (tx) => tx.list("audit_events", {
+        where: { seq: { op: "gt", value: after } }, orderBy: [{ column: "seq" }], limit: batchSize,
+      }), false, AUDIT_VERIFY_OPERATION);
+      if (rows.length === 0) break;
+      const chain = rows.map((r): AuditChainRow => ({
+        id: r["id"] as string, pharmacyId: r["pharmacy_id"] as string, seq: r["seq"] as number, userId: r["user_id"] as string | null,
+        action: r["action"] as string, entityType: r["entity_type"] as string | null, entityId: r["entity_id"] as string | null,
+        outcome: r["outcome"] as AuditChainRow["outcome"], metadata: r["metadata"] as string | null, createdAt: r["created_at"] as number,
+        createdBy: r["created_by"] as string | null, originDeviceId: r["origin_device_id"] as string | null,
+        prevHmac: r["prev_hmac"] as string | null, hmac: r["hmac"] as string | null, hmacVersion: r["hmac_version"] as number | null,
+      }));
+      const report = checkAuditChain(chain, verifiers, { pharmacyId: scope.pharmacyId, ...(state === undefined ? {} : { start: state }), maxIssues });
+      total.checked += report.checked;
+      total.signed += report.signed;
+      total.unsigned += report.unsigned;
+      total.issuesTotal += report.issuesTotal;
+      for (const issue of report.issues) if (issues.length < maxIssues) issues.push(issue);
+      state = report.next;
+      const newest = Number(rows[rows.length - 1]!["seq"]);
+      if (!Number.isSafeInteger(newest) || newest <= after) throw new StorageError("invalid", "audit rows are not in order of seq"); // cannot loop forever
+      after = newest;
+      lastSeq = newest;
+      lastHmac = state.prevHmac;
+      if (rows.length < batchSize) break;
+    }
+    return { ok: total.issuesTotal === 0, ...total, firstIssue: issues[0] ?? null, issues, lastSeq, lastHmac };
+  }
+
   return {
     createPharmacy: (values) => exclusive(async () => {
       const id = newId();
@@ -867,6 +958,7 @@ export async function openStorage(driver: SqlDriver, options: StorageOptions = {
     }),
     read: (scope, work, operation) => run(scope, "BEGIN", ({ get, list: l, can, require }) => work({ get, list: l, can, require }), false, operation),
     transaction: (scope, work, operation) => run(scope, "BEGIN IMMEDIATE", work, false, operation),
+    verifyAuditChain: (scope, o) => verifyChain(scope, o),
     close: async () => {
       if (closed) return;
       const done = exclusive(() => driver.close());
