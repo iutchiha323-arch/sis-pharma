@@ -1,4 +1,4 @@
-// Password login (task 2.6.5). Checks credentials only: sessions are 2.6.7, lockout is 2.6.6.
+// Password login (task 2.6.5). Checks credentials only: sessions are 2.6.7, the attempt limit is login-guard.ts (2.6.6).
 // Storage and the Argon2id engine are injected.
 import { DEFAULT_PARAMS, encodeHash, hashPassword, verifyPassword, type PasswordDeps } from "./password.ts";
 

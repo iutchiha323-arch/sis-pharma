@@ -71,6 +71,10 @@ export interface Storage {
   setupFirstOwner(values: FirstOwnerSetup): Promise<FirstOwnerResult>;
   /** Case-insensitive username lookup for login. undefined if unknown. Never log or display the result. */
   findUserForLogin(username: string): Promise<LoginRecord | undefined>;
+  /** Task 2.6.6. Appends one row to the append-only login_attempts table. `username` must be the stored name. */
+  recordLoginAttempt(values: { pharmacyId: string; userId: string; username: string; succeeded: boolean }): Promise<void>;
+  /** Task 2.6.6. Newest first (insertion order), for ONE user of ONE pharmacy. limit is 1..1000. */
+  recentLoginAttempts(pharmacyId: string, userId: string, limit: number): Promise<{ succeeded: boolean; at: number }[]>;
   /** Replaces a user's password hash (login-time upgrade of old settings). The value must be an Argon2id string. */
   replacePasswordHash(pharmacyId: string, userId: string, passwordHash: string): Promise<void>;
   read<T>(scope: Scope, work: (reader: Reader) => Promise<T>): Promise<T>;
@@ -320,6 +324,20 @@ export async function openStorage(driver: SqlDriver, options: StorageOptions = {
         id: String(r["id"]), pharmacyId: String(r["pharmacy_id"]), username: String(r["username"]),
         displayName: String(r["display_name"]), status: String(r["status"]), passwordHash: String(r["password_hash"]),
       };
+    }),
+    recordLoginAttempt: (v) => exclusive(async () => {
+      await driver.run(
+        "INSERT INTO login_attempts (id, pharmacy_id, user_id, username, succeeded, created_at, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        [newId(), checkValue(v.pharmacyId), checkValue(v.userId), checkValue(v.username), v.succeeded ? 1 : 0, now(), checkValue(v.userId)],
+      );
+    }),
+    recentLoginAttempts: (pharmacyId, userId, limit) => exclusive(async () => {
+      if (!Number.isInteger(limit) || limit < 1 || limit > 1000) throw new StorageError("invalid", "limit must be 1..1000");
+      const rows = await driver.all(
+        "SELECT succeeded, created_at FROM login_attempts WHERE pharmacy_id = ? AND user_id = ? ORDER BY rowid DESC LIMIT ?",
+        [checkValue(pharmacyId), checkValue(userId), limit],
+      );
+      return rows.map((r) => ({ succeeded: Number(r["succeeded"]) === 1, at: Number(r["created_at"]) }));
     }),
     replacePasswordHash: (pharmacyId, userId, passwordHash) =>
       run({ pharmacyId, userId }, "BEGIN IMMEDIATE", (tx) => tx.update("users", userId, { password_hash: checkValue(passwordHash) })),
