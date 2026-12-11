@@ -1,6 +1,6 @@
 import * as SecureStore from "expo-secure-store";
-import { applyKey } from "@sis/db";
-import { connect, databaseFile, openAppStorage } from "./database";
+import { applyKey, auditCheckpointKey } from "@sis/db";
+import { auditCheckpointPrefix, connect, databaseFile, openAppStorage } from "./database";
 import { runArgon2Checks } from "./verify-argon2";
 
 export interface Check { label: string; state: "pass" | "fail" | "pending" }
@@ -48,6 +48,15 @@ export async function runChecks(): Promise<Check[]> {
     const HEX64 = /^[0-9a-f]{64}$/;
     add("سجل التدقيق يُوقَّع بـ HMAC وتتصل صفوفه ببعضها",
       HEX64.test(first.hmac) && HEX64.test(second.hmac) && first.hmac !== second.hmac && second.seq === first.seq + 1);
+
+    // Task 2.8.3.5. The whole chain is verified on the device (HMAC recomputed with the key from SecureStore, links, seq), and the
+    // checkpoint kept outside the database must hold exactly the last row. Tampering itself is tested in Node (packages/db, 2.8.3.4).
+    const chain = await storage.verifyAuditChain(scope);
+    add("سلسلة التدقيق سليمة: كل التوقيعات والروابط والترتيب صحيحة",
+      chain.ok && chain.issuesTotal === 0 && chain.checked >= 2 && chain.signed === chain.checked);
+    const savedPoint = await SecureStore.getItemAsync(auditCheckpointKey(auditCheckpointPrefix(NAME), pharmacyId));
+    add("نقطة التحقق محفوظة خارج القاعدة وتطابق آخر صف في السجل",
+      chain.checkpoint === "match" && chain.lastHmac !== null && savedPoint === `${chain.lastSeq}:${chain.lastHmac}`);
     await storage.close();
 
     const header = (await databaseFile(NAME).bytes()).slice(0, 16);

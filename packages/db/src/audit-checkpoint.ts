@@ -68,3 +68,31 @@ export function compareAuditCheckpoint(
   if (hmacAtSeq === null || hmacAtSeq !== checkpoint.hmac) return "mismatch";
   return "match";
 }
+
+/** Task 2.8.3.5. Any store of named text values. On Android: expo-secure-store (Keystore-backed). */
+export interface NamedValueStore {
+  get(key: string): Promise<string | null | undefined>;
+  set(key: string, value: string): Promise<void>;
+}
+
+const KEY_PREFIX_FORMAT = /^[A-Za-z0-9._-]{1,100}$/;
+const KEY_PHARMACY_FORMAT = /^[A-Za-z0-9-]{1,64}$/;
+
+/**
+ * The name under which one pharmacy's checkpoint is kept: `<prefix>.<pharmacyId>`. Only letters, digits, `.`, `-` and `_` are allowed,
+ * which is what SecureStore accepts. Throws StorageError("invalid") for anything else (a bug of the caller), naming no value.
+ */
+export function auditCheckpointKey(prefix: string, pharmacyId: string): string {
+  if (typeof prefix !== "string" || !KEY_PREFIX_FORMAT.test(prefix)) throw new StorageError("invalid", "invalid audit checkpoint key: prefix");
+  if (typeof pharmacyId !== "string" || !KEY_PHARMACY_FORMAT.test(pharmacyId)) throw new StorageError("invalid", "invalid audit checkpoint key: pharmacy");
+  return `${prefix}.${pharmacyId}`;
+}
+
+/** The checkpoint store of `openStorage` on top of `store`: one named value per pharmacy. A bad prefix is refused when the store is made. */
+export function createKeyedCheckpointStore(prefix: string, store: NamedValueStore): AuditCheckpointStore {
+  auditCheckpointKey(prefix, "x");
+  return {
+    get: async (pharmacyId) => (await store.get(auditCheckpointKey(prefix, pharmacyId))) ?? null,
+    set: async (pharmacyId, value) => { await store.set(auditCheckpointKey(prefix, pharmacyId), value); },
+  };
+}
