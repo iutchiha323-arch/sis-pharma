@@ -41,7 +41,7 @@ test("upgrading keeps existing audit rows, unsigned (NULL)", async () => {
   await migrate(db, migrations.slice(0, 2));
   addPharmacy(raw);
   addEvent(raw);
-  assert.deepEqual(await migrate(db, migrations), [3]);
+  assert.deepEqual(await migrate(db, migrations), migrations.slice(2).map((m) => m.version)); // 3, then 4: old rows are not touched
   const row = raw.prepare("SELECT action, hmac, prev_hmac, hmac_version FROM audit_events").get()!;
   assert.equal(row["action"], "test");
   assert.equal(row["hmac"], null);
@@ -74,7 +74,8 @@ test("malformed HMAC values are refused", async () => {
     { hmac_version: 0 },
     { hmac_version: -1 },
   ];
-  for (const extra of bad) assert.throws(() => addEvent(raw, extra), /CHECK/, JSON.stringify(extra));
+  // Since 0004 a row without hmac and hmac_version fails earlier (audit_unsigned), so the other column is always given here.
+  for (const extra of bad) assert.throws(() => addEvent(raw, { hmac: HEX64, hmac_version: 1, ...extra }), /CHECK/, JSON.stringify(extra));
   assert.equal(raw.prepare("SELECT count(*) c FROM audit_events").get()!["c"], 0);
 });
 

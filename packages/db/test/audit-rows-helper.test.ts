@@ -6,7 +6,7 @@ import {
   canonicalAuditText, migrate, migrations, openStorage, type AuditRowFields, type AuditSigner, type MigrationDb, type SqlDriver,
 } from "../src/index.ts";
 import { createHmacSigner } from "../../core/src/hmac.ts";
-import { insertLegacyAuditRow, insertRawAuditRow, insertSignedAuditRow } from "./helpers/audit-rows.ts";
+import { allowUnsignedAuditRows, insertLegacyAuditRow, insertRawAuditRow, insertSignedAuditRow } from "./helpers/audit-rows.ts";
 
 const KEY = "0123456789abcdef".repeat(4);
 const sign = createHmacSigner(KEY);
@@ -50,6 +50,7 @@ test("raw rows: defaults, seq counts per pharmacy, given columns win, ids are un
   const { db, storage, rows } = await open();
   const a = await storage.createPharmacy({ name: "A", currency_code: "YER" });
   const b = await storage.createPharmacy({ name: "B", currency_code: "YER" });
+  allowUnsignedAuditRows(db); // these raw rows are unsigned: recreate the state before 0004
   const r1 = insertRawAuditRow(db, a);
   const r2 = insertRawAuditRow(db, a, { action: "custom", outcome: "denied" });
   const r3 = insertRawAuditRow(db, b);
@@ -89,6 +90,7 @@ test("raw rows work on a database that is still at schema version 2 (no hmac col
 test("legacy rows are unsigned and keep the seq they are given", async () => {
   const { db, storage, rows } = await open();
   const a = await storage.createPharmacy({ name: "A", currency_code: "YER" });
+  allowUnsignedAuditRows(db); // legacy rows only exist from before 0004
   insertLegacyAuditRow(db, a, { seq: 1 });
   insertLegacyAuditRow(db, a);
   const all = rows(a);

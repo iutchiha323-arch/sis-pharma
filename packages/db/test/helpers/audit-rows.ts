@@ -34,7 +34,7 @@ export function insertRawAuditRow(db: DatabaseSync, pharmacyId: string, extra: A
   return { id: row["id"] as string, seq: row["seq"] as number };
 }
 
-/** An old unsigned row (hmac, prev_hmac and hmac_version stay NULL). */
+/** An old unsigned row (hmac, prev_hmac and hmac_version stay NULL). Since 0004 only on a database below version 4, or after allowUnsignedAuditRows(). */
 export function insertLegacyAuditRow(
   db: DatabaseSync, pharmacyId: string, extra: { seq?: number; action?: string } = {},
 ): { id: string; seq: number } {
@@ -76,4 +76,13 @@ export function insertSignedAuditRow(
     prev_hmac: fields.prevHmac, hmac, hmac_version: hmacVersion,
   });
   return { id: fields.id, seq: fields.seq, hmac };
+}
+
+/**
+ * Drops the 0004 signature guard (trigger audit_events_require_signature) on this connection's database, to recreate the
+ * state before 0004: unsigned legacy rows, or forged rows that the application-level checks must still catch.
+ * Test only. Never use it in tests of the guard itself.
+ */
+export function allowUnsignedAuditRows(db: DatabaseSync): void {
+  db.exec("DROP TRIGGER IF EXISTS audit_events_require_signature");
 }

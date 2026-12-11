@@ -17,5 +17,11 @@ export const migrations: readonly Migration[] = [
     "version": 3,
     "name": "audit_hmac_columns",
     "up": "-- Task 2.8.1: HMAC chain columns for audit_events.\n-- Columns only. Computing and writing the HMAC is task 2.8.2; verifying it is 2.8.3.\n-- Rows written before this migration keep NULL (unsigned legacy rows): audit_events is\n-- append-only, so they cannot be back-filled.\n-- hmac / prev_hmac: lowercase hex of HMAC-SHA-256 (64 characters).\n-- hmac_version: version of the signing scheme/key, so the key can be rotated later.\nALTER TABLE audit_events ADD COLUMN prev_hmac TEXT\n  CHECK (prev_hmac IS NULL OR (length(prev_hmac) = 64 AND prev_hmac NOT GLOB '*[^0-9a-f]*'));\nALTER TABLE audit_events ADD COLUMN hmac TEXT\n  CHECK (hmac IS NULL OR (length(hmac) = 64 AND hmac NOT GLOB '*[^0-9a-f]*'));\nALTER TABLE audit_events ADD COLUMN hmac_version INTEGER\n  CHECK (hmac_version IS NULL OR hmac_version >= 1);\n"
+  },
+  {
+    "version": 4,
+    "name": "audit_chain_guard",
+    "up": "-- Task 2.8.2.6.2: the database itself refuses an unsigned audit row.\n-- A new row must carry hmac and hmac_version (the columns added by 0003); otherwise the insert is aborted\n-- with the stable message 'audit_unsigned'.\n-- Scope: INSERT only. Rows written before this migration stay as they are (unsigned legacy rows are not touched),\n-- and audit_events stays append-only through the triggers of 0001.\n-- Not checked here: the HMAC value itself (the key lives outside the database, verified in 2.8.3) and the\n-- chain links (seq / prev_hmac, added to this file in 2.8.2.6.3).\nCREATE TRIGGER audit_events_require_signature BEFORE INSERT ON audit_events\nWHEN NEW.hmac IS NULL OR NEW.hmac_version IS NULL\nBEGIN SELECT RAISE(ABORT, 'audit_unsigned'); END;\n",
+    "down": "-- Reverts 0004. Only removes triggers: no business data and no audit rows are touched.\nDROP TRIGGER IF EXISTS audit_events_require_signature;\n"
   }
 ];
