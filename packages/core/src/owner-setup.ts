@@ -1,5 +1,6 @@
 // First owner account (task 2.6.4). Pure rules: the storage and the Argon2id engine are injected.
 import { hashPassword, type PasswordDeps } from "./password.ts";
+import { DEFAULT_ACCESS_CATALOG, type AccessCatalog } from "./permissions.ts";
 
 export const OWNER_ROLE_NAME = "owner";
 
@@ -19,6 +20,8 @@ export interface OwnerSetupStore {
   setupFirstOwner(values: {
     pharmacy: { name: string; currency_code: string };
     owner: { username: string; display_name: string; password_hash: string };
+    /** Roles and permissions installed in the same transaction (task 2.7.1). */
+    access?: AccessCatalog;
   }): Promise<OwnerSetupResult>;
 }
 
@@ -65,6 +68,7 @@ export async function createFirstOwner(deps: OwnerSetupDeps, input: OwnerSetupIn
     return await deps.store.setupFirstOwner({
       pharmacy: { name: pharmacyName, currency_code: currency },
       owner: { username, display_name: displayName, password_hash: passwordHash },
+      access: DEFAULT_ACCESS_CATALOG,
     });
   } catch (error) {
     const code = (error as { code?: unknown } | null)?.code;

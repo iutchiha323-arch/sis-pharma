@@ -41,10 +41,26 @@ export interface Transaction extends Reader {
   remove(table: string, id: string): Promise<void>;
 }
 
+/** Roles and permissions to install (task 2.7.1). Same shape as AccessCatalog in @sis/core. */
+export interface AccessCatalog {
+  permissions: readonly { code: string; description: string }[];
+  roles: readonly {
+    name: string;
+    description: string;
+    permissions: readonly string[];
+    /** true: every install adds the permissions missing from this role (the owner). Otherwise they are given only when the role is created. */
+    alwaysComplete?: boolean;
+  }[];
+}
+
+export interface AccessInstallResult { permissionsAdded: number; rolesAdded: number; linksAdded: number }
+
 export interface FirstOwnerSetup {
   pharmacy: { name: string; currency_code: string };
   /** `password_hash` is an already computed Argon2id string. This layer never sees a password. */
   owner: { username: string; display_name: string; password_hash: string };
+  /** Installed in the same transaction. It must contain an "owner" role with alwaysComplete. Without it the owner role has no permissions. */
+  access?: AccessCatalog;
 }
 
 export interface FirstOwnerResult { pharmacyId: string; userId: string; roleId: string }
@@ -78,9 +94,15 @@ export interface Storage {
   hasAnyUser(): Promise<boolean>;
   /**
    * First-run only (task 2.6.4): pharmacy + first user + "owner" role + link, in ONE transaction.
-   * Throws StorageError("already_setup") if any user exists. The role has no permissions yet (task 2.7.1).
+   * Throws StorageError("already_setup") if any user exists. With `access` (task 2.7.1) the roles and permissions are installed in that same transaction.
    */
   setupFirstOwner(values: FirstOwnerSetup): Promise<FirstOwnerResult>;
+  /**
+   * Task 2.7.1. Idempotent, ONE transaction. Adds missing permissions (shared) and, for ONE pharmacy, missing roles and links.
+   * A new role gets its listed permissions once; an existing role is left as the owner edited it, except roles marked
+   * `alwaysComplete` (the owner), which receive every missing permission. Nothing is ever removed or reduced.
+   */
+  installAccessControl(pharmacyId: string, catalog: AccessCatalog): Promise<AccessInstallResult>;
   /** Case-insensitive username lookup for login. undefined if unknown. Never log or display the result. */
   findUserForLogin(username: string): Promise<LoginRecord | undefined>;
   /** Task 2.6.6. Appends one row to the append-only login_attempts table. `username` must be the stored name. */
@@ -138,6 +160,34 @@ export function uuidv7(time: number = Date.now()): string {
 function checkValue(v: unknown): SqlValue {
   if (v === null || typeof v === "string" || (typeof v === "number" && Number.isSafeInteger(v))) return v;
   throw new StorageError("invalid", "values must be text, safe integers or null");
+}
+
+const PERMISSION_CODE = /^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/;
+
+function text(value: unknown): string {
+  if (typeof value !== "string") throw new StorageError("invalid", "access catalog values must be text");
+  return value;
+}
+
+/** Rejects a bad catalog before anything is written. */
+function checkCatalog(catalog: AccessCatalog): void {
+  const codes = new Set<string>();
+  for (const p of catalog.permissions) {
+    const code = text(p.code);
+    text(p.description);
+    if (!PERMISSION_CODE.test(code) || codes.has(code)) throw new StorageError("invalid", "bad or repeated permission code");
+    codes.add(code);
+  }
+  const names = new Set<string>();
+  for (const r of catalog.roles) {
+    const name = text(r.name);
+    text(r.description);
+    if (name.trim() === "" || names.has(name)) throw new StorageError("invalid", "bad or repeated role name");
+    for (const code of r.permissions) {
+      if (!codes.has(text(code))) throw new StorageError("invalid", "a role uses a permission that is not in the catalog");
+    }
+    names.add(name);
+  }
 }
 
 export async function openStorage(driver: SqlDriver, options: StorageOptions = {}): Promise<Storage> {
@@ -324,6 +374,60 @@ export async function openStorage(driver: SqlDriver, options: StorageOptions = {
     });
   }
 
+  /** Needs an open write transaction and a checked catalog. Only adds; never removes or reduces anything. */
+  async function installAccess(pharmacyId: string, catalog: AccessCatalog, time: number): Promise<AccessInstallResult> {
+    const result: AccessInstallResult = { permissionsAdded: 0, rolesAdded: 0, linksAdded: 0 };
+    const permissionIds = new Map<string, string>();
+    for (const r of await driver.all("SELECT id, code FROM permissions")) permissionIds.set(String(r["code"]), String(r["id"]));
+    for (const p of catalog.permissions) {
+      const known = permissionIds.get(p.code);
+      if (known === undefined) {
+        const id = newId();
+        await driver.run(
+          "INSERT INTO permissions (id, code, description, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
+          [id, p.code, p.description, time, time],
+        );
+        permissionIds.set(p.code, id);
+        result.permissionsAdded++;
+      } else {
+        await driver.run(
+          "UPDATE permissions SET description = ?, updated_at = max(created_at, ?) WHERE id = ? AND description IS NOT ?",
+          [p.description, time, known, p.description],
+        );
+      }
+    }
+    const roleIds = new Map<string, string>();
+    for (const r of await driver.all("SELECT id, name FROM roles WHERE pharmacy_id = ?", [pharmacyId])) roleIds.set(String(r["name"]), String(r["id"]));
+    const linked = new Set<string>();
+    for (const r of await driver.all("SELECT role_id, permission_id FROM role_permissions WHERE pharmacy_id = ?", [pharmacyId])) {
+      linked.add(`${String(r["role_id"])}|${String(r["permission_id"])}`);
+    }
+    for (const role of catalog.roles) {
+      let roleId = roleIds.get(role.name);
+      const created = roleId === undefined;
+      if (roleId === undefined) {
+        roleId = newId();
+        await driver.run(
+          "INSERT INTO roles (id, pharmacy_id, name, description, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
+          [roleId, pharmacyId, role.name, role.description, time, time],
+        );
+        result.rolesAdded++;
+      }
+      if (!created && role.alwaysComplete !== true) continue; // keep what the owner chose for an existing role
+      for (const code of role.permissions) {
+        const permissionId = permissionIds.get(code);
+        if (permissionId === undefined || linked.has(`${roleId}|${permissionId}`)) continue;
+        await driver.run(
+          "INSERT INTO role_permissions (id, pharmacy_id, role_id, permission_id, created_at) VALUES (?, ?, ?, ?, ?)",
+          [newId(), pharmacyId, roleId, permissionId, time],
+        );
+        linked.add(`${roleId}|${permissionId}`);
+        result.linksAdded++;
+      }
+    }
+    return result;
+  }
+
   return {
     createPharmacy: (values) => exclusive(async () => {
       const id = newId();
@@ -409,6 +513,22 @@ export async function openStorage(driver: SqlDriver, options: StorageOptions = {
     replacePasswordHash: (pharmacyId, userId, passwordHash) =>
       run({ pharmacyId, userId }, "BEGIN IMMEDIATE", (tx) => tx.update("users", userId, { password_hash: checkValue(passwordHash) })),
     hasAnyUser: () => exclusive(async () => (await driver.all("SELECT 1 AS x FROM users LIMIT 1")).length > 0),
+    installAccessControl: (pharmacyId, catalog) => exclusive(async () => {
+      checkValue(pharmacyId);
+      checkCatalog(catalog);
+      await driver.exec("BEGIN IMMEDIATE");
+      try {
+        if ((await driver.all("SELECT 1 AS x FROM pharmacies WHERE id = ?", [pharmacyId])).length === 0) {
+          throw new StorageError("not_found", "pharmacy not found");
+        }
+        const result = await installAccess(pharmacyId, catalog, now());
+        await driver.exec("COMMIT");
+        return result;
+      } catch (error) {
+        await driver.exec("ROLLBACK").catch(() => undefined);
+        throw error;
+      }
+    }),
     setupFirstOwner: (values) => exclusive(async () => {
       const name = checkValue(values.pharmacy.name);
       const currency = checkValue(values.pharmacy.currency_code);
@@ -416,6 +536,12 @@ export async function openStorage(driver: SqlDriver, options: StorageOptions = {
       const displayName = checkValue(values.owner.display_name);
       const passwordHash = checkValue(values.owner.password_hash);
       const time = now();
+      if (values.access) {
+        checkCatalog(values.access);
+        if (!values.access.roles.some((r) => r.name === "owner" && r.alwaysComplete === true)) {
+          throw new StorageError("invalid", "the access catalog needs an owner role marked alwaysComplete");
+        }
+      }
       const ids = { pharmacyId: newId(), userId: newId(), roleId: newId() };
       await driver.exec("BEGIN IMMEDIATE");
       try {
@@ -438,6 +564,7 @@ export async function openStorage(driver: SqlDriver, options: StorageOptions = {
           "INSERT INTO user_roles (id, pharmacy_id, user_id, role_id, created_at) VALUES (?, ?, ?, ?, ?)",
           [newId(), ids.pharmacyId, ids.userId, ids.roleId, time],
         );
+        if (values.access) await installAccess(ids.pharmacyId, values.access, time);
         await driver.exec("COMMIT");
         return ids;
       } catch (error) {

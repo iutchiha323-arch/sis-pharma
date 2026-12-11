@@ -5,5 +5,6 @@ export * from "./login.ts";
 export * from "./login-guard.ts";
 export * from "./owner-setup.ts";
 export * from "./password.ts";
+export * from "./permissions.ts";
 export * from "./session.ts";
 export * from "./sha256.ts";

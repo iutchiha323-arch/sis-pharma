@@ -77,3 +77,19 @@
 - A correct login with a hash made with older settings upgrades the hash; a failed upgrade does not block the login.
 - `Storage.findUserForLogin` is the only way a password hash leaves the storage layer. Only the login service may call it.
 - Not covered: lockout after failures (2.6.6), sessions (2.6.7), audit of attempts (2.8), the login screen (3.5).
+
+## Stage 2.7.1 — roles and permissions (definitions only)
+- `packages/core/src/permissions.ts`: the permission catalog (`module.action` codes), six default roles
+  (`owner`, `manager`, `pharmacist`, `cashier`, `storekeeper`, `accountant`) and `DEFAULT_ACCESS_CATALOG`.
+  Role names and permission codes are stable identifiers: never rename them. Arabic labels in the UI come in 3.x.
+- `Storage.installAccessControl(pharmacyId, catalog)`: idempotent, ONE transaction. Permissions are shared;
+  roles and links belong to one pharmacy. A new role gets its permissions once. An existing role is left as the owner
+  edited it. Only `owner` (marked `alwaysComplete`) receives every missing permission, so it never lacks a new one.
+  Nothing is removed or reduced. `setupFirstOwner` installs the catalog in the same transaction (the owner role is no longer empty).
+- `signIn` (mobile) calls `ensureAccessControl`, so databases created before 2.7.1 get their permissions at the next login.
+- Owner-only by design: creating/editing/disabling users, assigning roles, editing roles, license activation,
+  restoring a backup, closing accounting periods. The manager has everything else. Owner decision needed: should a manager add staff?
+- NOT enforced yet: nothing checks these permissions. Enforcement in the storage layer is 2.7.2 and its tests are 2.7.3.
+  `hasPermission` is a pure helper only. No screen for roles (3.x / 4.1). A new permission added in a later version
+  reaches the owner automatically but must be given to other existing roles by the owner (or by a later migration).
+- Verification: unit tests in core and node:sqlite tests in db. Not run on a real device.

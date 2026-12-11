@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createFirstOwner, type OwnerSetupDeps, type OwnerSetupInput } from "../src/owner-setup.ts";
 import type { Argon2idEngine } from "../src/password.ts";
+import { DEFAULT_ACCESS_CATALOG } from "../src/permissions.ts";
 
 // Test double only: NOT a real hash.
 const engine: Argon2idEngine = {
@@ -74,6 +75,12 @@ describe("first owner setup", () => {
     }
     await expect(createFirstOwner(deps, { ...input, password: "short" })).rejects.toMatchObject({ code: "password_too_short" });
     expect(calls.length).toBe(0);
+  });
+
+  it("asks storage to install the default roles and permissions with the owner", async () => {
+    const { deps, calls } = setup();
+    await createFirstOwner(deps, input);
+    expect((calls[0] as Call).access).toBe(DEFAULT_ACCESS_CATALOG);
   });
 
   it("reports a repeated setup", async () => {

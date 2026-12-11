@@ -2,6 +2,7 @@ import * as Crypto from "expo-crypto";
 import * as SecureStore from "expo-secure-store";
 import { createSessionService, type GuardedLoginResult, type LoggedInUser, type LoginInput, type SessionCheck } from "@sis/core";
 import type { Storage } from "@sis/db";
+import { ensureAccessControl } from "./access";
 import { loginWithPassword } from "./login";
 
 // The session token lives only in Keystore-backed secure storage; the database keeps its hash.
@@ -25,6 +26,7 @@ export type SignInResult =
 export async function signIn(storage: Storage, input: LoginInput): Promise<SignInResult> {
   const login = await loginWithPassword(storage, input);
   if (!login.ok) return login;
+  await ensureAccessControl(storage, login.user.pharmacyId); // idempotent: also upgrades databases made before task 2.7.1
   const service = sessions(storage);
   const started = await service.start(login.user);
   try {
