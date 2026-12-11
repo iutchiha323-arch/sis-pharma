@@ -4,7 +4,7 @@ import { ACCESS_POLICY, isList, type PermissionList, type TablePolicy } from "./
 import { migrations as bundled } from "./migrations.generated.ts";
 import { assertAuditSigner, signAuditRow, type AuditSigner } from "./audit-canonical.ts";
 import { normalizeAuditEvent, type AuditEvent, type AuditReceipt } from "./audit-event.ts";
-import { accessInstallEvent, ownerSetupEvent } from "./audit-named.ts";
+import { accessInstallEvent, ownerSetupEvent, sessionCreateEvent, sessionRevokeAllEvent, sessionRevokeEvent } from "./audit-named.ts";
 
 export type SqlValue = string | number | null;
 export type Row = Record<string, SqlValue>;
@@ -654,6 +654,22 @@ export async function openStorage(driver: SqlDriver, options: StorageOptions = {
     return result;
   }
 
+  /**
+   * Task 2.8.2.5.3. One write transaction for a named method, so the change and its audit event commit or roll back together.
+   * Must be called inside `exclusive`.
+   */
+  async function inOwnTransaction<T>(work: () => Promise<T>): Promise<T> {
+    await driver.exec("BEGIN IMMEDIATE");
+    try {
+      const result = await work();
+      await driver.exec("COMMIT");
+      return result;
+    } catch (error) {
+      await driver.exec("ROLLBACK").catch(() => undefined);
+      throw error;
+    }
+  }
+
   return {
     createPharmacy: (values) => exclusive(async () => {
       const id = newId();
@@ -678,13 +694,21 @@ export async function openStorage(driver: SqlDriver, options: StorageOptions = {
       };
     }),
     createSession: (v) => exclusive(async () => {
+      const pharmacyId = checkValue(v.pharmacyId) as string;
+      const userId = checkValue(v.userId) as string;
+      const tokenHash = checkValue(v.tokenHash);
+      const expiresAt = checkValue(v.expiresAt) as number;
       const id = newId();
       const time = now();
-      await driver.run(
-        "INSERT INTO user_sessions (id, pharmacy_id, user_id, token_hash, expires_at, created_at, updated_at, created_by, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        [id, checkValue(v.pharmacyId), checkValue(v.userId), checkValue(v.tokenHash), checkValue(v.expiresAt), time, time, checkValue(v.userId), checkValue(v.userId)],
-      );
-      return id;
+      // Task 2.8.2.5.3: the session and its event are ONE transaction. The event never contains the token hash.
+      return inOwnTransaction(async () => {
+        await driver.run(
+          "INSERT INTO user_sessions (id, pharmacy_id, user_id, token_hash, expires_at, created_at, updated_at, created_by, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+          [id, pharmacyId, userId, tokenHash, expiresAt, time, time, userId, userId],
+        );
+        if (signer !== undefined) await appendAudit({ pharmacyId, userId }, sessionCreateEvent({ sessionId: id, expiresAt }));
+        return id;
+      });
     }),
     findSessionByTokenHash: (tokenHash) => exclusive(async () => {
       const rows = await driver.all(
@@ -707,20 +731,40 @@ export async function openStorage(driver: SqlDriver, options: StorageOptions = {
       );
     }),
     revokeSession: (pharmacyId, sessionId) => exclusive(async () => {
+      const pharmacy = checkValue(pharmacyId) as string;
+      const session = checkValue(sessionId) as string;
       const time = now();
-      const { changes } = await driver.run(
-        "UPDATE user_sessions SET revoked_at = ?, updated_at = max(created_at, ?), updated_by = user_id WHERE pharmacy_id = ? AND id = ? AND revoked_at IS NULL",
-        [time, time, checkValue(pharmacyId), checkValue(sessionId)],
-      );
-      return changes > 0;
+      // Task 2.8.2.5.3: sign-out and expiry both end here. The event is written only if this call really revoked the session.
+      return inOwnTransaction(async () => {
+        const open = (await driver.all(
+          "SELECT user_id FROM user_sessions WHERE pharmacy_id = ? AND id = ? AND revoked_at IS NULL",
+          [pharmacy, session],
+        ))[0];
+        if (!open) return false;
+        const { changes } = await driver.run(
+          "UPDATE user_sessions SET revoked_at = ?, updated_at = max(created_at, ?), updated_by = user_id WHERE pharmacy_id = ? AND id = ? AND revoked_at IS NULL",
+          [time, time, pharmacy, session],
+        );
+        if (changes === 0) return false;
+        if (signer !== undefined) await appendAudit({ pharmacyId: pharmacy, userId: String(open["user_id"]) }, sessionRevokeEvent({ sessionId: session }));
+        return true;
+      });
     }),
     revokeUserSessions: (pharmacyId, userId) => exclusive(async () => {
+      const pharmacy = checkValue(pharmacyId) as string;
+      const user = checkValue(userId) as string;
       const time = now();
-      const { changes } = await driver.run(
-        "UPDATE user_sessions SET revoked_at = ?, updated_at = max(created_at, ?), updated_by = user_id WHERE pharmacy_id = ? AND user_id = ? AND revoked_at IS NULL",
-        [time, time, checkValue(pharmacyId), checkValue(userId)],
-      );
-      return changes;
+      // Task 2.8.2.5.3: ONE event with the count, written only if at least one session was open.
+      return inOwnTransaction(async () => {
+        const { changes } = await driver.run(
+          "UPDATE user_sessions SET revoked_at = ?, updated_at = max(created_at, ?), updated_by = user_id WHERE pharmacy_id = ? AND user_id = ? AND revoked_at IS NULL",
+          [time, time, pharmacy, user],
+        );
+        if (changes > 0 && signer !== undefined) {
+          await appendAudit({ pharmacyId: pharmacy, userId: user }, sessionRevokeAllEvent({ userId: user, revokedCount: changes }));
+        }
+        return changes;
+      });
     }),
     recordLoginAttempt: (v) => exclusive(async () => {
       await driver.run(
