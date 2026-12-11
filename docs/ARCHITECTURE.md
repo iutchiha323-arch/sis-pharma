@@ -89,7 +89,28 @@
 - `signIn` (mobile) calls `ensureAccessControl`, so databases created before 2.7.1 get their permissions at the next login.
 - Owner-only by design: creating/editing/disabling users, assigning roles, editing roles, license activation,
   restoring a backup, closing accounting periods. The manager has everything else. Owner decision needed: should a manager add staff?
-- NOT enforced yet: nothing checks these permissions. Enforcement in the storage layer is 2.7.2 and its tests are 2.7.3.
-  `hasPermission` is a pure helper only. No screen for roles (3.x / 4.1). A new permission added in a later version
+- Enforcement came in 2.7.2 (below); the dedicated attack tests are 2.7.3. `hasPermission` stays a pure helper. No screen for roles (3.x / 4.1). A new permission added in a later version
   reaches the owner automatically but must be given to other existing roles by the owner (or by a later migration).
 - Verification: unit tests in core and node:sqlite tests in db. Not run on a real device.
+
+## Stage 2.7.2 — permissions enforced in the storage layer
+- `Storage.read` / `transaction` now need to know who is calling. `Scope.userId` = a person: inside the SAME transaction the layer checks
+  the user exists in that pharmacy and is `active`, loads the permissions of the user's `active` roles, and applies `access-policy.ts`.
+  `Scope.system: true` = work not done for a person (first-run setup, internal steps, tests): no permission checks, pharmacy scope still applies.
+  A scope with neither is refused with `StorageError("forbidden")`. UI code must never set `system`. This is a code convention, like the rest of 2.4.
+- `packages/db/src/access-policy.ts` (data only): per table, which permissions read it, which write it (insert/update/remove), and extras:
+  `own` (a reader without the "see all" permission gets only own rows: own user row, own role links, own shifts, own sales and their lines/returns/payments),
+  `hide` (`purchase_price`, `unit_cost` are not returned and cannot be filtered or sorted on without `products.view_cost`),
+  `guards` (a discount needs `sales.discount`, voiding needs `sales.void`/`purchases.void`, changing a user's status needs `users.disable`).
+- DEFAULT DENY: a table with no entry, and tables with an empty entry (`user_sessions`, `login_attempts`, writes to `permissions`, `audit_events`, `devices`),
+  are closed to every user, the owner included. A test fails when a migration adds a table without an entry.
+- Errors: `StorageError("forbidden")` with `.permission` = the missing code. A refused step rolls the whole transaction back, even if the callback caught it.
+- `tx.can(code)` / `tx.require(code)` (also on `read`): for business operations (4.x) to check the specific permission before they start.
+  `Storage.permissionsOf(pharmacyId, userId)`: the set a user holds now (for showing or hiding buttons only).
+- Named methods of this layer (login lookup, sessions, `replacePasswordHash`, `installAccessControl`, `setupFirstOwner`) are their own authority and do not take a user.
+- Changes to roles, links, status of a user or a role apply on the next call: nothing is cached.
+- LIMITS (honest): table-level only. A table is writable by every permission of an operation that legitimately writes it
+  (e.g. `customers` by `customers.manage` and by `sales.create`), so a cashier can edit a customer's row through a raw transaction;
+  the exact per-operation rules belong to the services of stage 4. Row limits ("own") are applied to reads only, not to writes.
+  The policy is a reasonable first mapping: the owner should review it (see the list of questions in the task report).
+  No audit of refusals yet (2.8). Not run on a real device (node:sqlite only).

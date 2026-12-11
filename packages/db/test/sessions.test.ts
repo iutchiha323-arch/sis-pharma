@@ -39,7 +39,7 @@ test("creates a session and finds it by token hash, with the user's status", asy
 test("never exposes the token hash through the generic readers", async () => {
   const { storage, pharmacyId, userId } = await setup();
   const id = await storage.createSession({ pharmacyId, userId, tokenHash: T1, expiresAt: 50_000 });
-  const row = await storage.read({ pharmacyId }, (r) => r.get("user_sessions", id));
+  const row = await storage.read({ pharmacyId, system: true }, (r) => r.get("user_sessions", id));
   assert.equal(Object.hasOwn(row ?? {}, "token_hash"), false);
 });
 

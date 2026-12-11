@@ -51,7 +51,7 @@ test("installs permissions, roles and links for a pharmacy", async () => {
   assert.equal(count("roles"), 2);
   assert.deepEqual(codesOf(pharmacyId, "owner"), ["sales.create", "sales.void", "users.create"]);
   assert.deepEqual(codesOf(pharmacyId, "cashier"), ["sales.create"]);
-  const listed = await storage.read({ pharmacyId }, (r) => r.list("permissions"));
+  const listed = await storage.read({ pharmacyId, system: true }, (r) => r.list("permissions"));
   assert.equal(listed.length, 3);
 });
 
@@ -73,11 +73,11 @@ test("a new permission reaches the owner, but an existing role keeps what the ow
   const pharmacyId = await storage.createPharmacy(pharmacy);
   await storage.installAccessControl(pharmacyId, small);
   // The owner removes a permission from the cashier.
-  const links = await storage.read({ pharmacyId }, (r) => r.list("role_permissions"));
-  const cashierRole = (await storage.read({ pharmacyId }, (r) => r.list("roles", { where: { name: "cashier" } })))[0];
+  const links = await storage.read({ pharmacyId, system: true }, (r) => r.list("role_permissions"));
+  const cashierRole = (await storage.read({ pharmacyId, system: true }, (r) => r.list("roles", { where: { name: "cashier" } })))[0];
   const cashierLink = links.find((l) => l["role_id"] === cashierRole?.["id"]);
   assert.ok(cashierLink);
-  await storage.transaction({ pharmacyId }, (tx) => tx.remove("role_permissions", String(cashierLink["id"])));
+  await storage.transaction({ pharmacyId, system: true }, (tx) => tx.remove("role_permissions", String(cashierLink["id"])));
   assert.deepEqual(codesOf(pharmacyId, "cashier"), []);
 
   const next: AccessCatalog = {
@@ -171,8 +171,8 @@ test("two pharmacies share the permission list but never roles or links", async 
   assert.deepEqual(second, { permissionsAdded: 0, rolesAdded: 2, linksAdded: 4 });
   assert.equal(count("permissions"), 3);
   assert.equal(count("roles"), 4);
-  const rolesOfA = await storage.read({ pharmacyId: a }, (r) => r.list("roles"));
-  const linksOfA = await storage.read({ pharmacyId: a }, (r) => r.list("role_permissions"));
+  const rolesOfA = await storage.read({ pharmacyId: a, system: true }, (r) => r.list("roles"));
+  const linksOfA = await storage.read({ pharmacyId: a, system: true }, (r) => r.list("role_permissions"));
   assert.equal(rolesOfA.length, 2);
   assert.equal(linksOfA.length, 4);
   assert.ok(rolesOfA.every((r) => r["pharmacy_id"] === a));

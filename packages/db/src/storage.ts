@@ -1,5 +1,6 @@
 import { StorageError, toStorageError } from "./errors.ts";
 import { migrate, type Migration, type MigrationDb } from "./migrator.ts";
+import { ACCESS_POLICY, isList, type PermissionList, type TablePolicy } from "./access-policy.ts";
 import { migrations as bundled } from "./migrations.generated.ts";
 
 export type SqlValue = string | number | null;
@@ -24,15 +25,26 @@ export interface ListOptions {
   offset?: number;
 }
 
+/**
+ * Who is calling (task 2.7.2). Every call on behalf of a person passes `userId`: the storage layer then checks, inside the
+ * same transaction, that the user is active and holds the permission the table needs (see access-policy.ts).
+ * `system: true` is for work that is not done on behalf of a person (first-run setup, internal steps, tests): it skips
+ * the permission checks but never the pharmacy scope. UI code must never set it. A scope with neither is refused ("forbidden").
+ */
 export interface Scope {
   pharmacyId: string;
   userId?: string;
   deviceId?: string;
+  system?: true;
 }
 
 export interface Reader {
   get(table: string, id: string): Promise<Row | undefined>;
   list(table: string, options?: ListOptions): Promise<Row[]>;
+  /** true if the caller holds the permission (always true for a system scope). Use it to choose what to offer. */
+  can(permission: string): boolean;
+  /** Throws StorageError("forbidden") if the caller lacks the permission. Business operations call it before they start. */
+  require(permission: string): void;
 }
 
 export interface Transaction extends Reader {
@@ -121,8 +133,13 @@ export interface Storage {
   revokeUserSessions(pharmacyId: string, userId: string): Promise<number>;
   /** Replaces a user's password hash (login-time upgrade of old settings). The value must be an Argon2id string. */
   replacePasswordHash(pharmacyId: string, userId: string, passwordHash: string): Promise<void>;
+  /**
+   * Task 2.7.2. The permission codes a user holds right now: from the user's roles that are active, only if the user is active.
+   * Empty for an unknown, disabled or locked user. For showing or hiding buttons; the checks that count are done by read/transaction.
+   */
+  permissionsOf(pharmacyId: string, userId: string): Promise<ReadonlySet<string>>;
   read<T>(scope: Scope, work: (reader: Reader) => Promise<T>): Promise<T>;
-  /** Atomic. Do NOT call storage.* inside `work` (it would wait on itself); use `tx`. */
+  /** Atomic. Do NOT call storage.* inside `work` (it would wait on itself); use `tx`. Permission checks: see Scope. */
   transaction<T>(scope: Scope, work: (tx: Transaction) => Promise<T>): Promise<T>;
   close(): Promise<void>;
 }
@@ -190,6 +207,61 @@ function checkCatalog(catalog: AccessCatalog): void {
   }
 }
 
+/** What the caller of one unit of work may do. */
+interface Actor { system: boolean; userId: string | undefined; granted: ReadonlySet<string> }
+
+const SYSTEM_ACTOR: Actor = { system: true, userId: undefined, granted: new Set() };
+
+const forbidden = (permission?: string): StorageError =>
+  new StorageError("forbidden", "permission denied", permission === undefined ? undefined : { permission });
+
+const holds = (actor: Actor, code: string): boolean => actor.system || actor.granted.has(code);
+const holdsAny = (actor: Actor, list: PermissionList): boolean => actor.system || list.some((c) => actor.granted.has(c));
+/** Refuses with the first code of the list, which is the most specific one. */
+const needAny = (actor: Actor, list: PermissionList | undefined): void => {
+  if (!list || list.length === 0) {
+    if (!actor.system) throw forbidden();
+  } else if (!holdsAny(actor, list)) throw forbidden(list[0]);
+};
+
+interface ReadAccess { extraSql: string[]; extraParams: SqlValue[]; hidden: ReadonlySet<string>; hiddenNeeds: string | undefined }
+
+function readAccess(table: string, scope: Scope, actor: Actor): ReadAccess | undefined {
+  if (actor.system) return undefined;
+  const policy = ACCESS_POLICY.get(table);
+  if (!policy) throw forbidden();
+  if (policy.read !== "authenticated") needAny(actor, policy.read);
+  const access: ReadAccess = { extraSql: [], extraParams: [], hidden: new Set(), hiddenNeeds: undefined };
+  if (policy.own && !holdsAny(actor, policy.own.all)) {
+    access.extraSql.push(policy.own.sql);
+    access.extraParams.push(scope.pharmacyId, actor.userId ?? "");
+  }
+  if (policy.hide && !holds(actor, policy.hide.permission)) {
+    access.hidden = new Set(policy.hide.columns);
+    access.hiddenNeeds = policy.hide.permission;
+  }
+  return access;
+}
+
+function writeAccess(table: string, op: "insert" | "update" | "remove", values: Row | undefined, actor: Actor): void {
+  if (actor.system) return;
+  const policy: TablePolicy | undefined = ACCESS_POLICY.get(table);
+  if (!policy) throw forbidden();
+  const rule = policy.write;
+  needAny(actor, rule === undefined ? undefined : isList(rule) ? rule : rule[op]);
+  for (const guard of policy.guards ?? []) {
+    if (op === "remove" || values === undefined || !Object.hasOwn(values, guard.column)) continue;
+    if ((guard.when === undefined || guard.when(values[guard.column])) && !holds(actor, guard.permission)) throw forbidden(guard.permission);
+  }
+}
+
+const GRANTED_SQL =
+  "SELECT DISTINCT p.code AS code FROM user_roles ur " +
+  "JOIN roles r ON r.pharmacy_id = ur.pharmacy_id AND r.id = ur.role_id AND r.status = 'active' " +
+  "JOIN role_permissions rp ON rp.pharmacy_id = r.pharmacy_id AND rp.role_id = r.id " +
+  "JOIN permissions p ON p.id = rp.permission_id " +
+  "WHERE ur.pharmacy_id = ? AND ur.user_id = ?";
+
 export async function openStorage(driver: SqlDriver, options: StorageOptions = {}): Promise<Storage> {
   const now = options.now ?? Date.now;
   const newId = options.newId ?? (() => uuidv7(now()));
@@ -225,10 +297,35 @@ export async function openStorage(driver: SqlDriver, options: StorageOptions = {
     throw new StorageError("invalid", "table has no pharmacy scope");
   };
 
-  async function list(scope: Scope, table: string, o: ListOptions = {}): Promise<Row[]> {
+  /** The current permissions of a user of a pharmacy; undefined if the user is unknown or not active. */
+  async function grantedTo(pharmacyId: string, userId: string): Promise<Set<string> | undefined> {
+    const user = await driver.all("SELECT status FROM users WHERE pharmacy_id = ? AND id = ?", [pharmacyId, userId]);
+    if (user.length === 0 || user[0]!["status"] !== "active") return undefined;
+    const rows = await driver.all(GRANTED_SQL, [pharmacyId, userId]);
+    return new Set(rows.map((r) => String(r["code"])));
+  }
+
+  async function resolveActor(scope: Scope): Promise<Actor> {
+    if (scope.system === true) return SYSTEM_ACTOR;
+    if (typeof scope.userId !== "string" || scope.userId === "") throw forbidden();
+    const granted = await grantedTo(scope.pharmacyId, scope.userId);
+    if (!granted) throw forbidden();
+    return { system: false, userId: scope.userId, granted };
+  }
+
+  async function list(scope: Scope, table: string, o: ListOptions = {}, access?: ReadAccess): Promise<Row[]> {
     const { sql, params } = scopeFilter(table, scope);
+    const hidden = access?.hidden;
+    const readable = (name: string): string => {
+      if (hidden?.has(name)) throw forbidden(access?.hiddenNeeds);
+      return column(table, name, true);
+    };
+    if (access) {
+      sql.push(...access.extraSql);
+      params.push(...access.extraParams);
+    }
     for (const [name, condition] of Object.entries(o.where ?? {})) {
-      const c = column(table, name, true);
+      const c = readable(name);
       if (condition === null) sql.push(`${c} IS NULL`);
       else if (typeof condition !== "object") {
         sql.push(`${c} = ?`);
@@ -247,9 +344,9 @@ export async function openStorage(driver: SqlDriver, options: StorageOptions = {
     if (!Number.isInteger(limit) || limit < 1 || limit > 1000 || !Number.isInteger(offset) || offset < 0) {
       throw new StorageError("invalid", "limit must be 1..1000 and offset >= 0");
     }
-    const order = (o.orderBy ?? []).map((x) => `${column(table, x.column, true)}${x.desc ? " DESC" : ""}`);
+    const order = (o.orderBy ?? []).map((x) => `${readable(x.column)}${x.desc ? " DESC" : ""}`);
     order.push('"id"');
-    const columns = [...columnsOf(table)].filter((c) => !HIDDEN.has(c)).map((c) => `"${c}"`);
+    const columns = [...columnsOf(table)].filter((c) => !HIDDEN.has(c) && !hidden?.has(c)).map((c) => `"${c}"`);
     const rows = await driver.all(
       `SELECT ${columns.join(", ")} FROM "${table}"` +
         (sql.length ? ` WHERE ${sql.join(" AND ")}` : "") +
@@ -339,11 +436,14 @@ export async function openStorage(driver: SqlDriver, options: StorageOptions = {
     return result;
   }
 
-  function run<T>(scope: Scope, begin: string, work: (tx: Transaction) => Promise<T>): Promise<T> {
+  /** `internal` is for named methods of this layer (they are their own authority): no permission check, scope still applies. */
+  function run<T>(scope: Scope, begin: string, work: (tx: Transaction) => Promise<T>, internal = false): Promise<T> {
     const own: Scope = { ...scope };
     return exclusive(async () => {
       if (!own.pharmacyId) throw new StorageError("invalid", "pharmacyId is required");
+      if (!internal && own.system !== true && !own.userId) throw forbidden(); // nothing is opened for an anonymous caller
       let open = true;
+      let actor: Actor = SYSTEM_ACTOR;
       const pending: Promise<unknown>[] = [];
       const guard = <R>(op: () => Promise<R>): Promise<R> => {
         if (!open) return Promise.reject(new StorageError("closed", "transaction already finished"));
@@ -352,14 +452,18 @@ export async function openStorage(driver: SqlDriver, options: StorageOptions = {
         return p;
       };
       const tx: Transaction = {
-        get: (t, id) => guard(async () => (await list(own, t, { where: { id }, limit: 1 }))[0]),
-        list: (t, o) => guard(() => list(own, t, o)),
-        insert: (t, v) => guard(() => insert(own, t, v)),
-        update: (t, id, p, v) => guard(() => update(own, t, id, p, v)),
-        remove: (t, id) => guard(() => remove(own, t, id)),
+        get: (t, id) => guard(async () => (await list(own, t, { where: { id }, limit: 1 }, readAccess(t, own, actor)))[0]),
+        list: (t, o) => guard(async () => list(own, t, o, readAccess(t, own, actor))),
+        insert: (t, v) => guard(async () => { writeAccess(t, "insert", v, actor); return insert(own, t, v); }),
+        update: (t, id, p, v) => guard(async () => { writeAccess(t, "update", p, actor); return update(own, t, id, p, v); }),
+        remove: (t, id) => guard(async () => { writeAccess(t, "remove", undefined, actor); return remove(own, t, id); }),
+        can: (code) => holds(actor, code),
+        require: (code) => { if (!holds(actor, code)) throw forbidden(code); },
       };
       await driver.exec(begin);
       try {
+        // Resolved inside the transaction, so the permissions are the ones that are committed at this moment.
+        if (!internal) actor = await resolveActor(own);
         const result = await work(tx);
         open = false;
         await Promise.all(pending); // a forgotten `await` must not commit a failed step
@@ -511,7 +615,8 @@ export async function openStorage(driver: SqlDriver, options: StorageOptions = {
       return rows.map((r) => ({ succeeded: Number(r["succeeded"]) === 1, at: Number(r["created_at"]) }));
     }),
     replacePasswordHash: (pharmacyId, userId, passwordHash) =>
-      run({ pharmacyId, userId }, "BEGIN IMMEDIATE", (tx) => tx.update("users", userId, { password_hash: checkValue(passwordHash) })),
+      run({ pharmacyId, userId }, "BEGIN IMMEDIATE", (tx) => tx.update("users", userId, { password_hash: checkValue(passwordHash) }), true),
+    permissionsOf: (pharmacyId, userId) => exclusive(async () => (await grantedTo(checkValue(pharmacyId) as string, checkValue(userId) as string)) ?? new Set<string>()),
     hasAnyUser: () => exclusive(async () => (await driver.all("SELECT 1 AS x FROM users LIMIT 1")).length > 0),
     installAccessControl: (pharmacyId, catalog) => exclusive(async () => {
       checkValue(pharmacyId);
@@ -572,7 +677,7 @@ export async function openStorage(driver: SqlDriver, options: StorageOptions = {
         throw error;
       }
     }),
-    read: (scope, work) => run(scope, "BEGIN", ({ get, list: l }) => work({ get, list: l })),
+    read: (scope, work) => run(scope, "BEGIN", ({ get, list: l, can, require }) => work({ get, list: l, can, require })),
     transaction: (scope, work) => run(scope, "BEGIN IMMEDIATE", work),
     close: async () => {
       if (closed) return;

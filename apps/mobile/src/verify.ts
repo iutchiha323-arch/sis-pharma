@@ -30,7 +30,7 @@ export async function runChecks(): Promise<Check[]> {
 
     const saved = await SecureStore.getItemAsync(PHARMACY);
     if (saved) {
-      const row = await storage.read({ pharmacyId: saved }, (r) => r.get("pharmacies", saved));
+      const row = await storage.read({ pharmacyId: saved, system: true }, (r) => r.get("pharmacies", saved));
       add("البيانات باقية من تشغيل سابق", row !== undefined);
     } else {
       const id = await storage.createPharmacy({ name: "VERIFY-PLAINTEXT-MARKER", currency_code: "YER" });

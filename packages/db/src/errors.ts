@@ -1,13 +1,16 @@
 export type StorageErrorCode =
   | "unique" | "foreign_key" | "check" | "rule" | "busy"
-  | "not_found" | "conflict" | "invalid" | "closed" | "already_setup" | "unknown";
+  | "not_found" | "conflict" | "invalid" | "closed" | "already_setup" | "forbidden" | "unknown";
 
 export class StorageError extends Error {
   readonly code: StorageErrorCode;
-  constructor(code: StorageErrorCode, message: string, options?: { cause?: unknown }) {
-    super(message, options);
+  /** For "forbidden": the permission code that was missing (a stable identifier, safe to show). */
+  readonly permission: string | undefined;
+  constructor(code: StorageErrorCode, message: string, options?: { cause?: unknown; permission?: string }) {
+    super(message, options?.cause === undefined ? undefined : { cause: options.cause });
     this.name = "StorageError";
     this.code = code;
+    this.permission = options?.permission;
   }
 }
 

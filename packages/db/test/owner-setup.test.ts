@@ -26,7 +26,7 @@ test("creates pharmacy, first user, owner role and link in one go", async () => 
   assert.equal(await storage.hasAnyUser(), false);
   const { pharmacyId, userId, roleId } = await storage.setupFirstOwner({ pharmacy, owner });
   assert.equal(await storage.hasAnyUser(), true);
-  const scope = { pharmacyId, userId };
+  const scope = { pharmacyId, userId, system: true as const }; // this owner has no permissions (no catalog installed), so read as the system
   const user = await storage.read(scope, (r) => r.get("users", userId));
   assert.equal(user?.["username"], "Ahmed");
   assert.equal(user?.["status"], "active");

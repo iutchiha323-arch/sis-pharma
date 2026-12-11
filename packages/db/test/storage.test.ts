@@ -19,7 +19,7 @@ function nodeDriver(path = ":memory:"): SqlDriver {
 async function setup(path?: string) {
   const storage = await openStorage(nodeDriver(path));
   const pharmacyId = await storage.createPharmacy({ name: "P", currency_code: "YER" });
-  const scope: Scope = { pharmacyId };
+  const scope: Scope = { pharmacyId, system: true };
   return { storage, scope };
 }
 const code = (c: string) => (e: unknown) => (e as { code?: string }).code === c;
@@ -46,7 +46,7 @@ test("create, read, query, update with version check", async () => {
 
 test("pharmacies cannot see or change each other's rows", async () => {
   const { storage, scope } = await setup();
-  const other: Scope = { pharmacyId: await storage.createPharmacy({ name: "Q", currency_code: "YER" }) };
+  const other: Scope = { pharmacyId: await storage.createPharmacy({ name: "Q", currency_code: "YER" }), system: true };
   const id = await storage.transaction(scope, (tx) => tx.insert("suppliers", supplier));
   assert.equal(await storage.read(other, (r) => r.get("suppliers", id)), undefined);
   assert.equal((await storage.read(other, (r) => r.list("pharmacies"))).length, 1);

@@ -28,7 +28,7 @@ test("finds a user by username, ignoring case, and returns the hash only here", 
     id: userId, pharmacyId, username: "Ahmed", displayName: "أحمد", status: "active", passwordHash: HASH,
   });
   assert.equal(await storage.findUserForLogin("nobody"), undefined);
-  const viaRead = await storage.read({ pharmacyId }, (r) => r.get("users", userId));
+  const viaRead = await storage.read({ pharmacyId, system: true }, (r) => r.get("users", userId));
   assert.equal(Object.hasOwn(viaRead ?? {}, "password_hash"), false);
 });
 
@@ -62,7 +62,7 @@ test("refuses an ambiguous username instead of guessing", async () => {
   const storage = await openStorage(open().driver);
   const { pharmacyId } = await storage.setupFirstOwner({ pharmacy, owner });
   const other = await storage.createPharmacy({ name: "Q", currency_code: "YER" });
-  await storage.transaction({ pharmacyId: other }, (tx) =>
+  await storage.transaction({ pharmacyId: other, system: true }, (tx) =>
     tx.insert("users", { username: "ahmed", display_name: "X", password_hash: HASH }));
   assert.ok(pharmacyId);
   await assert.rejects(storage.findUserForLogin("Ahmed"), code("invalid"));
