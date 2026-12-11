@@ -4,7 +4,7 @@ import { ACCESS_POLICY, isList, type PermissionList, type TablePolicy } from "./
 import { migrations as bundled } from "./migrations.generated.ts";
 import { assertAuditSigner, signAuditRow, type AuditSigner } from "./audit-canonical.ts";
 import { normalizeAuditEvent, type AuditEvent, type AuditReceipt } from "./audit-event.ts";
-import { accessInstallEvent, ownerSetupEvent, sessionCreateEvent, sessionRevokeAllEvent, sessionRevokeEvent } from "./audit-named.ts";
+import { accessInstallEvent, loginAttemptEvent, ownerSetupEvent, sessionCreateEvent, sessionRevokeAllEvent, sessionRevokeEvent } from "./audit-named.ts";
 
 export type SqlValue = string | number | null;
 export type Row = Record<string, SqlValue>;
@@ -658,7 +658,7 @@ export async function openStorage(driver: SqlDriver, options: StorageOptions = {
    * Task 2.8.2.5.3. One write transaction for a named method, so the change and its audit event commit or roll back together.
    * Must be called inside `exclusive`.
    */
-  async function inOwnTransaction<T>(work: () => Promise<T>): Promise<T> {
+  async function inOwnTransaction<T>(work: () => Promise<T>, refused?: (error: unknown) => Promise<void>): Promise<T> {
     await driver.exec("BEGIN IMMEDIATE");
     try {
       const result = await work();
@@ -666,6 +666,8 @@ export async function openStorage(driver: SqlDriver, options: StorageOptions = {
       return result;
     } catch (error) {
       await driver.exec("ROLLBACK").catch(() => undefined);
+      // Task 2.8.2.5.4: a refusal is recorded AFTER the rollback, in its own transaction (2.8.2.4). `refused` never throws.
+      if (refused) await refused(error);
       throw error;
     }
   }
@@ -767,10 +769,21 @@ export async function openStorage(driver: SqlDriver, options: StorageOptions = {
       });
     }),
     recordLoginAttempt: (v) => exclusive(async () => {
-      await driver.run(
-        "INSERT INTO login_attempts (id, pharmacy_id, user_id, username, succeeded, created_at, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)",
-        [newId(), checkValue(v.pharmacyId), checkValue(v.userId), checkValue(v.username), v.succeeded ? 1 : 0, now(), checkValue(v.userId)],
-      );
+      const pharmacyId = checkValue(v.pharmacyId) as string;
+      const userId = checkValue(v.userId) as string;
+      const username = checkValue(v.username);
+      const succeeded = v.succeeded ? true : false;
+      const time = now();
+      // Task 2.8.2.5.4: the attempt row and its event (login.succeeded / login.failed) are ONE transaction. The event holds the
+      // user id and the outcome only: never the username, a password or a hash. An account lock is computed from these rows by
+      // the login guard and is not stored, so a lock has no separate write to record here.
+      await inOwnTransaction(async () => {
+        await driver.run(
+          "INSERT INTO login_attempts (id, pharmacy_id, user_id, username, succeeded, created_at, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)",
+          [newId(), pharmacyId, userId, username, succeeded ? 1 : 0, time, userId],
+        );
+        if (signer !== undefined) await appendAudit({ pharmacyId, userId }, loginAttemptEvent({ userId, succeeded }));
+      }, (error) => recordRefusal({ pharmacyId, userId }, error, undefined, { action: "operation.failed", entityType: "user", entityId: userId }, false));
     }),
     recentLoginAttempts: (pharmacyId, userId, limit) => exclusive(async () => {
       if (!Number.isInteger(limit) || limit < 1 || limit > 1000) throw new StorageError("invalid", "limit must be 1..1000");
