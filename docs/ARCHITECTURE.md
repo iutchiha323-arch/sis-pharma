@@ -129,7 +129,7 @@
 ## Stage 2.8.2 — split into sub-tasks (one per conversation, in this order)
 Goal of 2.8.2: every audit event is written INSIDE the transaction of the operation it describes, signed and chained with HMAC-SHA-256.
 - 2.8.2.1 HMAC-SHA-256 in `@sis/core` (`hmac.ts`, RFC 4231 vectors). No key storage, no database. DONE when this section was added.
-- 2.8.2.2 In `@sis/db`: the canonical text of an audit row (fixed field order, length-prefixed, NULL distinct from empty) and the `AuditSigner` interface (`version`, `sign(text)`). Pure, tested.
+- 2.8.2.2 In `@sis/db`: the canonical text of an audit row (fixed field order, length-prefixed, NULL distinct from empty) and the `AuditSigner` interface (`version`, `sign(text)`). Pure, tested. DONE: `audit-canonical.ts` (`canonicalAuditText`, `AuditSigner`, `signAuditRow`). Text tag `sis-audit/1`; each text field is `S<utf8 bytes>:<value>`, NULL is `N`, integers are `I<n>;`. Signed: every column except `hmac` and `row_version`. Lone surrogates and bad fields are refused (`invalid`).
 - 2.8.2.3 `tx.audit(...)` on `Transaction`: next `seq`, `prev_hmac` from the last row, `hmac`, `hmac_version`, written in the caller's transaction (rollback removes it). `StorageOptions.audit` carries the signer.
 - 2.8.2.4 Refusals and failures: a `forbidden` or failed operation writes an event with outcome `denied`/`failure` in a separate transaction AFTER the rollback.
 - 2.8.2.5 The named storage methods write their own events (first-owner setup, access install, sessions, password hash replace, login attempts).
