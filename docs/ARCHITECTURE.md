@@ -125,3 +125,14 @@
 - The old migrator test "rollback works only where a down script exists" now rolls back to the last real migration instead of version 1.
 - Not decided here (2.8.2): whether new rows must be signed (NOT NULL / trigger) and whether the database itself checks the link to the previous row.
 - Verification: node:sqlite tests only (`packages/db/test/audit-hmac-columns.test.ts`). Not run on a real device.
+
+## Stage 2.8.2 — split into sub-tasks (one per conversation, in this order)
+Goal of 2.8.2: every audit event is written INSIDE the transaction of the operation it describes, signed and chained with HMAC-SHA-256.
+- 2.8.2.1 HMAC-SHA-256 in `@sis/core` (`hmac.ts`, RFC 4231 vectors). No key storage, no database. DONE when this section was added.
+- 2.8.2.2 In `@sis/db`: the canonical text of an audit row (fixed field order, length-prefixed, NULL distinct from empty) and the `AuditSigner` interface (`version`, `sign(text)`). Pure, tested.
+- 2.8.2.3 `tx.audit(...)` on `Transaction`: next `seq`, `prev_hmac` from the last row, `hmac`, `hmac_version`, written in the caller's transaction (rollback removes it). `StorageOptions.audit` carries the signer.
+- 2.8.2.4 Refusals and failures: a `forbidden` or failed operation writes an event with outcome `denied`/`failure` in a separate transaction AFTER the rollback.
+- 2.8.2.5 The named storage methods write their own events (first-owner setup, access install, sessions, password hash replace, login attempts).
+- 2.8.2.6 Migration 0004: a trigger that refuses an unsigned row or a row whose `prev_hmac` is not the previous row's `hmac`. Decided here: new rows MUST be signed.
+- 2.8.2.7 Wire the signer into `apps/mobile` (temporary key source until 2.9.1) and update this document.
+Rules for all: the key never reaches a log, an error message or a database row. Verification of the chain is 2.8.3, not here.
