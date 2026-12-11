@@ -9,3 +9,4 @@ export * from "./audit-event.ts";
 export * from "./audit-named.ts";
 export * from "./audit-key.ts";
 export * from "./audit-verify.ts";
+export * from "./audit-checkpoint.ts";

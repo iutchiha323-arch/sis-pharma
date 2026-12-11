@@ -3,6 +3,10 @@ import { migrate, type Migration, type MigrationDb } from "./migrator.ts";
 import { ACCESS_POLICY, isList, type PermissionList, type TablePolicy } from "./access-policy.ts";
 import { migrations as bundled } from "./migrations.generated.ts";
 import { assertAuditSigner, signAuditRow, type AuditSigner } from "./audit-canonical.ts";
+import {
+  compareAuditCheckpoint, formatAuditCheckpoint, parseAuditCheckpoint, AUDIT_CHECKPOINT_BAD,
+  type AuditCheckpoint, type AuditCheckpointStatus, type AuditCheckpointStore,
+} from "./audit-checkpoint.ts";
 import { verifyAuditChain as checkAuditChain, type AuditChainIssue, type AuditChainRow, type AuditChainState } from "./audit-verify.ts";
 import { normalizeAuditEvent, type AuditEvent, type AuditReceipt } from "./audit-event.ts";
 import { accessInstallEvent, loginAttemptEvent, ownerSetupEvent, passwordReplaceEvent, sessionCreateEvent, sessionRevokeAllEvent, sessionRevokeEvent } from "./audit-named.ts";
@@ -124,8 +128,13 @@ export interface AuditVerifyOptions {
 
 /** Task 2.8.3.2. Summary of one verification of a pharmacy's audit chain. It never contains a field value or a key. */
 export interface AuditVerification {
-  /** True only if no finding at all. A true here does NOT prove the end of the log is intact (task 2.8.3.3). */
+  /**
+   * True only if the chain has no finding AND the checkpoint (task 2.8.3.3) does not say the end was cut or the history replaced.
+   * With `checkpoint` "unavailable" or "none" the END of the log is not protected: a true here does not prove it is intact.
+   */
   ok: boolean;
+  /** Result of comparing the chain with the checkpoint kept outside the database. See AuditCheckpointStatus. */
+  checkpoint: AuditCheckpointStatus;
   checked: number;
   signed: number;
   unsigned: number;
@@ -211,6 +220,12 @@ export interface StorageOptions {
    * `audit` and from each other. A row whose version has no signer here is reported as `unknown_key_version`.
    */
   auditVerifiers?: readonly AuditSigner[];
+  /**
+   * Task 2.8.3.3. Where the last point of each pharmacy's audit chain is kept OUTSIDE the database file (SecureStore on Android).
+   * Written after every committed transaction that appended an audit row, never lowered, and compared by `verifyAuditChain`.
+   * Without it the deletion of the last rows of the log cannot be seen. A failing store never breaks the caller: `onAuditFailure` is told.
+   */
+  auditCheckpoints?: AuditCheckpointStore;
   /** Task 2.8.2.4. Told when a refusal or failure could not be recorded. */
   onAuditFailure?: (error: StorageError) => void;
 }
@@ -335,6 +350,10 @@ export async function openStorage(driver: SqlDriver, options: StorageOptions = {
   const newId = options.newId ?? (() => uuidv7(now()));
   const signer = options.audit;
   if (signer !== undefined) assertAuditSigner(signer); // before anything touches the database
+  const checkpoints = options.auditCheckpoints;
+  if (checkpoints !== undefined && (typeof checkpoints.get !== "function" || typeof checkpoints.set !== "function")) {
+    throw new StorageError("invalid", "auditCheckpoints must have get and set");
+  }
   const verifiers: AuditSigner[] = signer === undefined ? [] : [signer];
   for (const extra of options.auditVerifiers ?? []) {
     assertAuditSigner(extra);
@@ -506,6 +525,56 @@ export async function openStorage(driver: SqlDriver, options: StorageOptions = {
   // One connection: every unit of work waits for the previous one.
   let tail: Promise<unknown> = Promise.resolve();
   let closed = false;
+
+  // Task 2.8.3.3. The newest audit row written by the open transaction, (the checkpoint itself is always read from the store).
+  // The checkpoint is written only AFTER the commit (a rolled back event must not leave one behind), and it never goes down: if the
+  // chain is cut and grows again, the old checkpoint stays as the evidence.
+  let auditTip: AuditCheckpoint & { pharmacyId: string } | null = null;
+
+  /**
+   * true if a checkpoint was written. Two things it refuses, so the evidence of a cut stays: it never repairs a stored value that is
+   * damaged, and it never moves over a history that disagrees with it (the row at the checkpoint's seq has another hmac).
+   * In the second case it throws StorageError("rule", "audit_checkpoint_mismatch"); its callers report that and carry on.
+   */
+  async function advanceCheckpoint(pharmacyId: string, seq: number, hmac: string): Promise<boolean> {
+    if (checkpoints === undefined) return false;
+    // Read every time, never remembered: a value that was damaged or replaced since the last write must be seen, not overwritten.
+    const raw = await checkpoints.get(pharmacyId);
+    let top: AuditCheckpoint = { seq: 0, hmac: "" };
+    if (raw !== null) {
+      const current = parseAuditCheckpoint(raw);
+      if (current === null) return false;
+      top = current;
+    }
+    if (seq <= top.seq) return false;
+    if (top.seq > 0) {
+      const at = (await driver.all("SELECT hmac FROM audit_events WHERE pharmacy_id = ? AND seq = ?", [pharmacyId, top.seq]))[0];
+      if (at === undefined || at["hmac"] !== top.hmac) throw new StorageError("rule", "audit_checkpoint_mismatch");
+    }
+    await checkpoints.set(pharmacyId, formatAuditCheckpoint({ seq, hmac }));
+    return true;
+  }
+
+  /** Never throws: the caller of a committed transaction must not see a store failure as a failed operation. */
+  async function flushCheckpoint(): Promise<void> {
+    const tip = auditTip;
+    auditTip = null;
+    if (tip === null || checkpoints === undefined) return;
+    try {
+      await advanceCheckpoint(tip.pharmacyId, tip.seq, tip.hmac);
+    } catch (e) {
+      try { options.onAuditFailure?.(toStorageError(e)); } catch { /* nothing more to do */ }
+    }
+  }
+  async function commit(): Promise<void> {
+    await driver.exec("COMMIT");
+    await flushCheckpoint();
+  }
+  async function rollback(): Promise<void> {
+    auditTip = null;
+    await driver.exec("ROLLBACK").catch(() => undefined);
+  }
+
   function exclusive<T>(work: () => Promise<T>): Promise<T> {
     if (closed) return Promise.reject(new StorageError("closed", "storage is closed"));
     const result = tail.then(work).catch((e: unknown) => { throw toStorageError(e); });
@@ -551,6 +620,7 @@ export async function openStorage(driver: SqlDriver, options: StorageOptions = {
       [row.id, row.pharmacyId, row.seq, row.userId, row.action, row.entityType, row.entityId, row.outcome, row.metadata, row.createdAt,
         row.createdBy, row.originDeviceId, row.prevHmac, signed.hmac, signed.hmacVersion],
     );
+    auditTip = { pharmacyId: row.pharmacyId, seq, hmac: signed.hmac };
     return { id: row.id, seq, hmac: signed.hmac };
   }
 
@@ -582,9 +652,9 @@ export async function openStorage(driver: SqlDriver, options: StorageOptions = {
           outcome: denied ? "denied" : "failure",
           metadata,
         });
-        await driver.exec("COMMIT");
+        await commit();
       } catch (e) {
-        await driver.exec("ROLLBACK").catch(() => undefined);
+        await rollback();
         throw e;
       }
     } catch (e) {
@@ -636,12 +706,12 @@ export async function openStorage(driver: SqlDriver, options: StorageOptions = {
         const result = await work(tx);
         open = false;
         await Promise.all(pending); // a forgotten `await` must not commit a failed step
-        await driver.exec("COMMIT");
+        await commit();
         return result;
       } catch (error) {
         open = false;
         await Promise.allSettled(pending);
-        await driver.exec("ROLLBACK").catch(() => undefined);
+        await rollback();
         // Named methods (internal) write their own events: task 2.8.2.5.
         if (!internal) await recordRefusal(own, error, typeof error === "object" && error !== null ? steps.get(error) : undefined, op, begin === "BEGIN");
         throw error;
@@ -711,10 +781,10 @@ export async function openStorage(driver: SqlDriver, options: StorageOptions = {
     await driver.exec("BEGIN IMMEDIATE");
     try {
       const result = await work();
-      await driver.exec("COMMIT");
+      await commit();
       return result;
     } catch (error) {
-      await driver.exec("ROLLBACK").catch(() => undefined);
+      await rollback();
       // Task 2.8.2.5.4: a refusal is recorded AFTER the rollback, in its own transaction (2.8.2.4). `refused` never throws.
       if (refused) await refused(error);
       throw error;
@@ -728,6 +798,23 @@ export async function openStorage(driver: SqlDriver, options: StorageOptions = {
     const maxIssues = o.maxIssues ?? AUDIT_VERIFY_DEFAULT_MAX_ISSUES;
     if (!Number.isInteger(batchSize) || batchSize < 1 || batchSize > 1000) throw new StorageError("invalid", "batchSize must be 1..1000");
     if (!Number.isSafeInteger(maxIssues) || maxIssues < 1) throw new StorageError("invalid", "maxIssues must be an integer >= 1");
+    if (typeof scope?.pharmacyId !== "string" || scope.pharmacyId.length === 0) throw new StorageError("invalid", "pharmacyId is required");
+    // Task 2.8.3.3. Read before the scan, so the row at the checkpoint's seq can be noted while its batch goes by.
+    let status: AuditCheckpointStatus = "unavailable";
+    let checkpoint: AuditCheckpoint | null = null;
+    if (checkpoints !== undefined) {
+      try {
+        const raw = await checkpoints.get(scope.pharmacyId);
+        if (raw === null) status = "none";
+        else {
+          checkpoint = parseAuditCheckpoint(raw);
+          status = checkpoint === null ? "unreadable" : "match";
+        }
+      } catch {
+        status = "unreadable"; // no cause is kept: it could carry what the store holds
+      }
+    }
+    let hmacAtCheckpoint: string | null = null;
     const total = { checked: 0, signed: 0, unsigned: 0, issuesTotal: 0 };
     const issues: AuditChainIssue[] = [];
     let state: AuditChainState | undefined;
@@ -753,6 +840,10 @@ export async function openStorage(driver: SqlDriver, options: StorageOptions = {
       total.issuesTotal += report.issuesTotal;
       for (const issue of report.issues) if (issues.length < maxIssues) issues.push(issue);
       state = report.next;
+      if (checkpoint !== null) {
+        const at = rows.find((r) => r["seq"] === checkpoint!.seq);
+        if (at !== undefined) hmacAtCheckpoint = typeof at["hmac"] === "string" ? at["hmac"] : null;
+      }
       const newest = Number(rows[rows.length - 1]!["seq"]);
       if (!Number.isSafeInteger(newest) || newest <= after) throw new StorageError("invalid", "audit rows are not in order of seq"); // cannot loop forever
       after = newest;
@@ -760,7 +851,17 @@ export async function openStorage(driver: SqlDriver, options: StorageOptions = {
       lastHmac = state.prevHmac;
       if (rows.length < batchSize) break;
     }
-    return { ok: total.issuesTotal === 0, ...total, firstIssue: issues[0] ?? null, issues, lastSeq, lastHmac };
+    if (checkpoint !== null) status = compareAuditCheckpoint(checkpoint, lastSeq, hmacAtCheckpoint);
+    const chainOk = total.issuesTotal === 0;
+    // A broken chain is never blessed: the checkpoint only moves forward over a chain that checked out.
+    if (chainOk && (status === "none" || status === "match") && lastHmac !== null && lastSeq >= 1) {
+      try {
+        if (await advanceCheckpoint(scope.pharmacyId, lastSeq, lastHmac) && status === "none") status = "created";
+      } catch (e) {
+        try { options.onAuditFailure?.(toStorageError(e)); } catch { /* the result matters more */ }
+      }
+    }
+    return { ok: chainOk && !AUDIT_CHECKPOINT_BAD.includes(status), checkpoint: status, ...total, firstIssue: issues[0] ?? null, issues, lastSeq, lastHmac };
   }
 
   return {
@@ -903,10 +1004,10 @@ export async function openStorage(driver: SqlDriver, options: StorageOptions = {
         const result = await installAccess(pharmacyId, catalog, now());
         // Task 2.8.2.5.2: the event is written in this same transaction. If it fails, the install is rolled back with it.
         if (signer !== undefined) await appendAudit({ pharmacyId }, accessInstallEvent({ pharmacyId, counts: result }));
-        await driver.exec("COMMIT");
+        await commit();
         return result;
       } catch (error) {
-        await driver.exec("ROLLBACK").catch(() => undefined);
+        await rollback();
         throw error;
       }
     }),
@@ -949,10 +1050,10 @@ export async function openStorage(driver: SqlDriver, options: StorageOptions = {
         // Task 2.8.2.5.2: ONE event for the whole setup, in this same transaction (rolled back together with it).
         // The new owner is the actor: nobody else exists yet. Only counts go into the event, never the name or the hash.
         if (signer !== undefined) await appendAudit({ pharmacyId: ids.pharmacyId, userId: ids.userId }, ownerSetupEvent({ userId: ids.userId, access }));
-        await driver.exec("COMMIT");
+        await commit();
         return ids;
       } catch (error) {
-        await driver.exec("ROLLBACK").catch(() => undefined);
+        await rollback();
         throw error;
       }
     }),

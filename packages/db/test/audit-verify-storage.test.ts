@@ -75,7 +75,7 @@ test("an empty log is ok, with nothing checked", async () => {
   const storage = await openStorage(driver, { audit: S1 });
   const pharmacyId = await storage.createPharmacy({ name: "P", currency_code: "YER" });
   const r = await storage.verifyAuditChain({ pharmacyId, system: true });
-  assert.deepEqual(r, { ok: true, checked: 0, signed: 0, unsigned: 0, issuesTotal: 0, firstIssue: null, issues: [], lastSeq: 0, lastHmac: null });
+  assert.deepEqual(r, { ok: true, checkpoint: "unavailable", checked: 0, signed: 0, unsigned: 0, issuesTotal: 0, firstIssue: null, issues: [], lastSeq: 0, lastHmac: null });
 });
 
 test("batches: any batch size gives the same answer, and no query returns more rows than the batch", async () => {
@@ -220,12 +220,13 @@ test("the result never contains a field value, a message or a key", async () => 
   for (const leak of ["SECRET-NOTE", "CHANGED", "test.secret", "id-12345", KEY1]) assert.ok(!text.includes(leak), `leaked ${leak}`);
 });
 
-test("KNOWN LIMIT (2.8.3.3): rows deleted from the END leave a chain that still verifies; only lastSeq is lower", async () => {
+test("KNOWN LIMIT without a checkpoint store: rows deleted from the END leave a chain that still verifies; only lastSeq is lower (see audit-checkpoint.test.ts)", async () => {
   const { storage, sys, events, tamper, pharmacyId } = await setup();
   await events(6);
   const full = await storage.verifyAuditChain(sys);
   tamper(`DELETE FROM audit_events WHERE pharmacy_id = '${pharmacyId}' AND seq > ${full.lastSeq - 2}`);
   const cut = await storage.verifyAuditChain(sys);
-  assert.equal(cut.ok, true); // this is the gap that 2.8.3.3 closes with a checkpoint kept outside the table
+  assert.equal(cut.ok, true); // the gap that a checkpoint store (task 2.8.3.3) closes; without one, `checkpoint` says "unavailable"
+  assert.equal(cut.checkpoint, "unavailable");
   assert.equal(cut.lastSeq, full.lastSeq - 2);
 });
