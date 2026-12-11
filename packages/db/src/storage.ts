@@ -49,6 +49,16 @@ export interface FirstOwnerSetup {
 
 export interface FirstOwnerResult { pharmacyId: string; userId: string; roleId: string }
 
+/** The only place a password hash leaves this layer. Used by the login service (task 2.6.5), nothing else. */
+export interface LoginRecord {
+  id: string;
+  pharmacyId: string;
+  username: string;
+  displayName: string;
+  status: string;
+  passwordHash: string;
+}
+
 export interface Storage {
   /** First-run setup: creates the pharmacy row and returns its id. */
   createPharmacy(values: { name: string; currency_code: string }): Promise<string>;
@@ -59,6 +69,10 @@ export interface Storage {
    * Throws StorageError("already_setup") if any user exists. The role has no permissions yet (task 2.7.1).
    */
   setupFirstOwner(values: FirstOwnerSetup): Promise<FirstOwnerResult>;
+  /** Case-insensitive username lookup for login. undefined if unknown. Never log or display the result. */
+  findUserForLogin(username: string): Promise<LoginRecord | undefined>;
+  /** Replaces a user's password hash (login-time upgrade of old settings). The value must be an Argon2id string. */
+  replacePasswordHash(pharmacyId: string, userId: string, passwordHash: string): Promise<void>;
   read<T>(scope: Scope, work: (reader: Reader) => Promise<T>): Promise<T>;
   /** Atomic. Do NOT call storage.* inside `work` (it would wait on itself); use `tx`. */
   transaction<T>(scope: Scope, work: (tx: Transaction) => Promise<T>): Promise<T>;
@@ -294,6 +308,21 @@ export async function openStorage(driver: SqlDriver, options: StorageOptions = {
       );
       return id;
     }),
+    findUserForLogin: (username) => exclusive(async () => {
+      const rows = await driver.all(
+        "SELECT id, pharmacy_id, username, display_name, status, password_hash FROM users WHERE username = ? LIMIT 2",
+        [checkValue(username)],
+      );
+      if (rows.length > 1) throw new StorageError("invalid", "username is not unique");
+      const r = rows[0];
+      if (!r) return undefined;
+      return {
+        id: String(r["id"]), pharmacyId: String(r["pharmacy_id"]), username: String(r["username"]),
+        displayName: String(r["display_name"]), status: String(r["status"]), passwordHash: String(r["password_hash"]),
+      };
+    }),
+    replacePasswordHash: (pharmacyId, userId, passwordHash) =>
+      run({ pharmacyId, userId }, "BEGIN IMMEDIATE", (tx) => tx.update("users", userId, { password_hash: checkValue(passwordHash) })),
     hasAnyUser: () => exclusive(async () => (await driver.all("SELECT 1 AS x FROM users LIMIT 1")).length > 0),
     setupFirstOwner: (values) => exclusive(async () => {
       const name = checkValue(values.pharmacy.name);

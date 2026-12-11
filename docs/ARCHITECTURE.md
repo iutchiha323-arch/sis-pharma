@@ -66,3 +66,14 @@
   and passes only the hash down. Currency has no default. The first user has `created_by = NULL` (system setup).
 - The `owner` role has NO permissions yet: they are defined in 2.7.1. Until then the role is only a marker.
 - Not covered: the setup screen (3.5), login (2.6.5), password recovery for a forgotten owner password.
+
+## Stage 2.6.5 — login service
+- `authenticate` (@sis/core) checks username + password only. It returns the user or a reason; it opens NO session (2.6.7)
+  and counts NO failed attempts (2.6.6).
+- Wrong password, unknown user and empty input all return `invalid_credentials`. An unknown user still costs one full
+  Argon2id computation (decoy hash with the current parameters), so timing does not reveal which usernames exist.
+- `account_disabled` / `account_locked` are shown only after the correct password.
+- Storage or engine problems throw `LoginError("login_unavailable")`: they are never reported as a wrong password.
+- A correct login with a hash made with older settings upgrades the hash; a failed upgrade does not block the login.
+- `Storage.findUserForLogin` is the only way a password hash leaves the storage layer. Only the login service may call it.
+- Not covered: lockout after failures (2.6.6), sessions (2.6.7), audit of attempts (2.8), the login screen (3.5).
