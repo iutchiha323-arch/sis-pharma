@@ -4,7 +4,7 @@ import { ACCESS_POLICY, isList, type PermissionList, type TablePolicy } from "./
 import { migrations as bundled } from "./migrations.generated.ts";
 import { assertAuditSigner, signAuditRow, type AuditSigner } from "./audit-canonical.ts";
 import { normalizeAuditEvent, type AuditEvent, type AuditReceipt } from "./audit-event.ts";
-import { accessInstallEvent, loginAttemptEvent, ownerSetupEvent, sessionCreateEvent, sessionRevokeAllEvent, sessionRevokeEvent } from "./audit-named.ts";
+import { accessInstallEvent, loginAttemptEvent, ownerSetupEvent, passwordReplaceEvent, sessionCreateEvent, sessionRevokeAllEvent, sessionRevokeEvent } from "./audit-named.ts";
 
 export type SqlValue = string | number | null;
 export type Row = Record<string, SqlValue>;
@@ -794,7 +794,11 @@ export async function openStorage(driver: SqlDriver, options: StorageOptions = {
       return rows.map((r) => ({ succeeded: Number(r["succeeded"]) === 1, at: Number(r["created_at"]) }));
     }),
     replacePasswordHash: (pharmacyId, userId, passwordHash) =>
-      run({ pharmacyId, userId }, "BEGIN IMMEDIATE", (tx) => tx.update("users", userId, { password_hash: checkValue(passwordHash) }), true),
+      run({ pharmacyId, userId }, "BEGIN IMMEDIATE", async (tx) => {
+        await tx.update("users", userId, { password_hash: checkValue(passwordHash) });
+        // Task 2.8.2.5.5: the replacement and its event are ONE transaction. The event holds the user id only, never a hash.
+        if (signer !== undefined) await tx.audit(passwordReplaceEvent({ userId }));
+      }, true),
     permissionsOf: (pharmacyId, userId) => exclusive(async () => (await grantedTo(checkValue(pharmacyId) as string, checkValue(userId) as string)) ?? new Set<string>()),
     hasAnyUser: () => exclusive(async () => (await driver.all("SELECT 1 AS x FROM users LIMIT 1")).length > 0),
     installAccessControl: (pharmacyId, catalog) => exclusive(async () => {
