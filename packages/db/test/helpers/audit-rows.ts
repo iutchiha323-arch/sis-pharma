@@ -86,3 +86,12 @@ export function insertSignedAuditRow(
 export function allowUnsignedAuditRows(db: DatabaseSync): void {
   db.exec("DROP TRIGGER IF EXISTS audit_events_require_signature");
 }
+
+/**
+ * Drops the 0004 chain guard (trigger audit_events_require_chain) on this connection's database, so a test can write a row
+ * that does not continue the chain (a forged seq or prev_hmac) and check what the application-level code does with it.
+ * Test only. Never use it in tests of the guard itself.
+ */
+export function allowUnlinkedAuditRows(db: DatabaseSync): void {
+  db.exec("DROP TRIGGER IF EXISTS audit_events_require_chain");
+}

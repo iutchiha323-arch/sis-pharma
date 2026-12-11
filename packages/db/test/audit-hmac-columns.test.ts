@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { migrate, migrations, rollbackTo, type MigrationDb } from "../src/index.ts";
-import { insertRawAuditRow } from "./helpers/audit-rows.ts";
+import { allowUnlinkedAuditRows, insertRawAuditRow } from "./helpers/audit-rows.ts";
 
 const PHARMACY = "00000000-0000-0000-0000-000000000001";
 const HEX64 = "a1".repeat(32);
@@ -64,6 +64,7 @@ test("malformed HMAC values are refused", async () => {
   const { raw, db } = open();
   await migrate(db, migrations);
   addPharmacy(raw);
+  allowUnlinkedAuditRows(raw); // this test is about the column CHECKs
   const bad: Record<string, string | number>[] = [
     { hmac: "abc" },
     { hmac: "A".repeat(64) },

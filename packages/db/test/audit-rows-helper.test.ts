@@ -6,7 +6,7 @@ import {
   canonicalAuditText, migrate, migrations, openStorage, type AuditRowFields, type AuditSigner, type MigrationDb, type SqlDriver,
 } from "../src/index.ts";
 import { createHmacSigner } from "../../core/src/hmac.ts";
-import { allowUnsignedAuditRows, insertLegacyAuditRow, insertRawAuditRow, insertSignedAuditRow } from "./helpers/audit-rows.ts";
+import { allowUnlinkedAuditRows, allowUnsignedAuditRows, insertLegacyAuditRow, insertRawAuditRow, insertSignedAuditRow } from "./helpers/audit-rows.ts";
 
 const KEY = "0123456789abcdef".repeat(4);
 const sign = createHmacSigner(KEY);
@@ -68,6 +68,7 @@ test("raw rows are explicit: they can carry any given hmac columns and an explic
   const { db, storage, rows } = await open();
   const a = await storage.createPharmacy({ name: "A", currency_code: "YER" });
   const hex = "a1".repeat(32);
+  allowUnlinkedAuditRows(db); // seq 5 as a first row does not continue a chain
   insertRawAuditRow(db, a, { id: "00000000-0000-0000-0000-0000000000ff", seq: 5, hmac: hex, hmac_version: 1 });
   const r = rows(a)[0]!;
   assert.equal(r["id"], "00000000-0000-0000-0000-0000000000ff");
