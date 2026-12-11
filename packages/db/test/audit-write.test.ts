@@ -163,17 +163,21 @@ test("user, creator and time come from the scope and the clock; a user with no p
     pharmacy: { name: "P", currency_code: "YER" }, owner: { username: "ahmed", display_name: "أحمد", password_hash: HASH },
   });
   await storage.transaction({ pharmacyId, userId }, (tx) => tx.audit({ action: "report.view", entityType: "report", entityId: "daily" }));
-  const r = db.prepare("SELECT * FROM audit_events").get() as Record<string, string | number | null>;
+  // seq 1 is the owner.setup event written by the setup itself (2.8.2.5.2); seq 2 is the event above
+  const both = db.prepare("SELECT * FROM audit_events ORDER BY seq").all() as Record<string, string | number | null>[];
+  assert.equal(both.length, 2);
+  assert.equal(both[0]!["action"], "owner.setup");
+  const r = both[1]!;
   assert.equal(r["user_id"], userId);
   assert.equal(r["created_by"], userId);
   assert.equal(r["created_at"], 1_700_000_000_000);
   assert.equal(r["origin_device_id"], null);
   assert.equal(r["entity_type"], "report");
   assert.equal(r["entity_id"], "daily");
-  assertChain([r]);
+  assertChain(both);
   // a system scope without a user records null
   await storage.transaction({ pharmacyId, system: true }, (tx) => tx.audit({ action: "system.start" }));
-  const last = db.prepare("SELECT user_id, created_by FROM audit_events WHERE seq = 2").get()!;
+  const last = db.prepare("SELECT user_id, created_by FROM audit_events WHERE seq = 3").get()!;
   assert.equal(last["user_id"], null);
   assert.equal(last["created_by"], null);
 });

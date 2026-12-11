@@ -4,6 +4,7 @@ import { ACCESS_POLICY, isList, type PermissionList, type TablePolicy } from "./
 import { migrations as bundled } from "./migrations.generated.ts";
 import { assertAuditSigner, signAuditRow, type AuditSigner } from "./audit-canonical.ts";
 import { normalizeAuditEvent, type AuditEvent, type AuditReceipt } from "./audit-event.ts";
+import { accessInstallEvent, ownerSetupEvent } from "./audit-named.ts";
 
 export type SqlValue = string | number | null;
 export type Row = Record<string, SqlValue>;
@@ -748,6 +749,8 @@ export async function openStorage(driver: SqlDriver, options: StorageOptions = {
           throw new StorageError("not_found", "pharmacy not found");
         }
         const result = await installAccess(pharmacyId, catalog, now());
+        // Task 2.8.2.5.2: the event is written in this same transaction. If it fails, the install is rolled back with it.
+        if (signer !== undefined) await appendAudit({ pharmacyId }, accessInstallEvent({ pharmacyId, counts: result }));
         await driver.exec("COMMIT");
         return result;
       } catch (error) {
@@ -790,7 +793,10 @@ export async function openStorage(driver: SqlDriver, options: StorageOptions = {
           "INSERT INTO user_roles (id, pharmacy_id, user_id, role_id, created_at) VALUES (?, ?, ?, ?, ?)",
           [newId(), ids.pharmacyId, ids.userId, ids.roleId, time],
         );
-        if (values.access) await installAccess(ids.pharmacyId, values.access, time);
+        const access = values.access ? await installAccess(ids.pharmacyId, values.access, time) : null;
+        // Task 2.8.2.5.2: ONE event for the whole setup, in this same transaction (rolled back together with it).
+        // The new owner is the actor: nobody else exists yet. Only counts go into the event, never the name or the hash.
+        if (signer !== undefined) await appendAudit({ pharmacyId: ids.pharmacyId, userId: ids.userId }, ownerSetupEvent({ userId: ids.userId, access }));
         await driver.exec("COMMIT");
         return ids;
       } catch (error) {

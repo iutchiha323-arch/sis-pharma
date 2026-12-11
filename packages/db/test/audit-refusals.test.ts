@@ -21,7 +21,8 @@ async function open(options: StorageOptions = { audit: { version: 1, sign } }) {
   const { pharmacyId, userId } = await storage.setupFirstOwner({
     pharmacy: { name: "P", currency_code: "YER" }, owner: { username: "ahmed", display_name: "A", password_hash: HASH },
   });
-  const rows = () => db.prepare("SELECT * FROM audit_events ORDER BY seq").all() as Record<string, string | number | null>[];
+  // Since 2.8.2.5.2 the setup itself writes an `owner.setup` event (seq 1). These tests are about refusals, so it is left out of the list.
+  const rows = () => db.prepare("SELECT * FROM audit_events WHERE action <> 'owner.setup' ORDER BY seq").all() as Record<string, string | number | null>[];
   return { storage, rows, userId, pharmacyId, user: { pharmacyId, userId }, system: { pharmacyId, system: true as const } };
 }
 
@@ -47,7 +48,7 @@ test("a failure keeps the rollback, uses the operation name and continues the ch
     await tx.insert("settings", { key: "a", value: "2" });
   }, { action: "settings.update", entityType: "setting", entityId: "a" }), code("unique"));
   const all = rows();
-  assert.deepEqual(all.map((r) => [r["seq"], r["action"], r["outcome"]]), [[1, "test.first", "success"], [2, "settings.update", "failure"]]);
+  assert.deepEqual(all.map((r) => [r["seq"], r["action"], r["outcome"]]), [[2, "test.first", "success"], [3, "settings.update", "failure"]]);
   assert.equal(all[1]!["entity_id"], "a");
   assert.equal(all[1]!["prev_hmac"], all[0]!["hmac"]);
   assert.equal(await storage.read(system, async (r) => (await r.list("settings")).length), 0);
@@ -80,13 +81,16 @@ test("an unknown user is recorded without a user id; an anonymous call is not re
 
 test("if recording fails the original error survives and the hook is told", async () => {
   const seen: string[] = [];
+  let keyLost = false; // the key works for the setup (which now signs its own event) and is lost afterwards
   const { storage, rows, user, system } = await open({
-    audit: { version: 1, sign: () => { throw new Error("no key"); } },
+    audit: { version: 1, sign: (text) => { if (keyLost) throw new Error("no key"); return sign(text); } },
     onAuditFailure: (e) => { seen.push(e.code); throw new Error("hook"); },
   });
+  keyLost = true;
   await assert.rejects(storage.transaction(user, (tx) => tx.insert("settings", { key: "k", value: "v" })), code("forbidden"));
   assert.deepEqual(seen, ["invalid"]);
   assert.equal(rows().length, 0);
+  keyLost = false;
   await storage.transaction(system, (tx) => tx.insert("settings", { key: "k", value: "v" })); // not left inside a transaction
 });
 
