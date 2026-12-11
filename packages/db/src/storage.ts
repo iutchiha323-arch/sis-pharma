@@ -59,6 +59,18 @@ export interface LoginRecord {
   passwordHash: string;
 }
 
+/** A session as the session service sees it (task 2.6.7). */
+export interface SessionRecord {
+  id: string;
+  pharmacyId: string;
+  userId: string;
+  expiresAt: number;
+  revokedAt: number | null;
+  /** Last activity (the row's updated_at). */
+  lastActivityAt: number;
+  userStatus: string;
+}
+
 export interface Storage {
   /** First-run setup: creates the pharmacy row and returns its id. */
   createPharmacy(values: { name: string; currency_code: string }): Promise<string>;
@@ -75,6 +87,16 @@ export interface Storage {
   recordLoginAttempt(values: { pharmacyId: string; userId: string; username: string; succeeded: boolean }): Promise<void>;
   /** Task 2.6.6. Newest first (insertion order), for ONE user of ONE pharmacy. limit is 1..1000. */
   recentLoginAttempts(pharmacyId: string, userId: string, limit: number): Promise<{ succeeded: boolean; at: number }[]>;
+  /** Task 2.6.7. Stores a session. `tokenHash` is the SHA-256 of the token, never the token. Returns the session id. */
+  createSession(values: { pharmacyId: string; userId: string; tokenHash: string; expiresAt: number }): Promise<string>;
+  /** Task 2.6.7. Includes the user's current status. undefined if unknown. Never log or display the result. */
+  findSessionByTokenHash(tokenHash: string): Promise<SessionRecord | undefined>;
+  /** Task 2.6.7. Records activity (updated_at) on a session that is not revoked. */
+  touchSession(pharmacyId: string, sessionId: string): Promise<void>;
+  /** Task 2.6.7. true if this call revoked it; false if it was already revoked or is not in that pharmacy. */
+  revokeSession(pharmacyId: string, sessionId: string): Promise<boolean>;
+  /** Task 2.6.7. Revokes all open sessions of one user. Returns how many. */
+  revokeUserSessions(pharmacyId: string, userId: string): Promise<number>;
   /** Replaces a user's password hash (login-time upgrade of old settings). The value must be an Argon2id string. */
   replacePasswordHash(pharmacyId: string, userId: string, passwordHash: string): Promise<void>;
   read<T>(scope: Scope, work: (reader: Reader) => Promise<T>): Promise<T>;
@@ -324,6 +346,51 @@ export async function openStorage(driver: SqlDriver, options: StorageOptions = {
         id: String(r["id"]), pharmacyId: String(r["pharmacy_id"]), username: String(r["username"]),
         displayName: String(r["display_name"]), status: String(r["status"]), passwordHash: String(r["password_hash"]),
       };
+    }),
+    createSession: (v) => exclusive(async () => {
+      const id = newId();
+      const time = now();
+      await driver.run(
+        "INSERT INTO user_sessions (id, pharmacy_id, user_id, token_hash, expires_at, created_at, updated_at, created_by, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        [id, checkValue(v.pharmacyId), checkValue(v.userId), checkValue(v.tokenHash), checkValue(v.expiresAt), time, time, checkValue(v.userId), checkValue(v.userId)],
+      );
+      return id;
+    }),
+    findSessionByTokenHash: (tokenHash) => exclusive(async () => {
+      const rows = await driver.all(
+        "SELECT s.id, s.pharmacy_id, s.user_id, s.expires_at, s.revoked_at, s.updated_at, u.status AS user_status " +
+          "FROM user_sessions s JOIN users u ON u.pharmacy_id = s.pharmacy_id AND u.id = s.user_id WHERE s.token_hash = ?",
+        [checkValue(tokenHash)],
+      );
+      const r = rows[0];
+      if (!r) return undefined;
+      return {
+        id: String(r["id"]), pharmacyId: String(r["pharmacy_id"]), userId: String(r["user_id"]),
+        expiresAt: Number(r["expires_at"]), revokedAt: r["revoked_at"] === null ? null : Number(r["revoked_at"]),
+        lastActivityAt: Number(r["updated_at"]), userStatus: String(r["user_status"]),
+      };
+    }),
+    touchSession: (pharmacyId, sessionId) => exclusive(async () => {
+      await driver.run(
+        'UPDATE user_sessions SET updated_at = max(created_at, ?), updated_by = user_id WHERE pharmacy_id = ? AND id = ? AND revoked_at IS NULL',
+        [now(), checkValue(pharmacyId), checkValue(sessionId)],
+      );
+    }),
+    revokeSession: (pharmacyId, sessionId) => exclusive(async () => {
+      const time = now();
+      const { changes } = await driver.run(
+        "UPDATE user_sessions SET revoked_at = ?, updated_at = max(created_at, ?), updated_by = user_id WHERE pharmacy_id = ? AND id = ? AND revoked_at IS NULL",
+        [time, time, checkValue(pharmacyId), checkValue(sessionId)],
+      );
+      return changes > 0;
+    }),
+    revokeUserSessions: (pharmacyId, userId) => exclusive(async () => {
+      const time = now();
+      const { changes } = await driver.run(
+        "UPDATE user_sessions SET revoked_at = ?, updated_at = max(created_at, ?), updated_by = user_id WHERE pharmacy_id = ? AND user_id = ? AND revoked_at IS NULL",
+        [time, time, checkValue(pharmacyId), checkValue(userId)],
+      );
+      return changes;
     }),
     recordLoginAttempt: (v) => exclusive(async () => {
       await driver.run(
