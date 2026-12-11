@@ -99,10 +99,10 @@ test("the event is part of the caller's transaction: a rollback removes it and t
     }),
     (e: unknown) => (e as Error).cause instanceof Error && ((e as Error).cause as Error).message === "boom", // wrapped as StorageError, original kept as cause
   );
-  assert.equal(rows(pharmacyId).length, 1);
+  assert.equal(rows(pharmacyId).length, 2);
   await storage.transaction(scope, (tx) => tx.audit({ action: "test.second" }));
   const all = rows(pharmacyId);
-  assert.deepEqual(all.map((r) => r["action"]), ["test.first", "test.second"]);
+  assert.deepEqual(all.map((r) => r["action"]), ["test.first", "operation.failed", "test.second"]);
   assertChain(all);
 });
 
@@ -124,7 +124,7 @@ test("the event and the operation commit or fail together", async () => {
     code("unique"),
   );
   assert.equal(count(), 1);
-  assert.equal(rows(pharmacyId).length, 1);
+  assert.deepEqual(rows(pharmacyId).map((r) => r["action"]), ["settings.update", "operation.failed"]);
 });
 
 test("calls without await in one transaction still get distinct, chained seq numbers", async () => {
@@ -283,7 +283,7 @@ test("a malformed event is refused and writes nothing", async () => {
   for (const [i, event] of bads.entries()) {
     await assert.rejects(storage.transaction(scope, (tx) => tx.audit(event as never)), code("invalid"), `bad event #${i}`);
   }
-  assert.equal(rows(pharmacyId).length, 0);
+  assert.ok(rows(pharmacyId).every((r) => r["outcome"] === "failure")); // only the refusal records
 });
 
 test("normalizeAuditEvent: defaults and exact output", () => {
@@ -299,10 +299,11 @@ test("audit rows cannot be written through insert, even by the system; update an
   const row = { seq: 1, action: "forged.row", outcome: "success" };
   await assert.rejects(storage.transaction(scope, (tx) => tx.insert("audit_events", row)), code("invalid"));
   await storage.transaction(scope, (tx) => tx.audit({ action: "test.real" }));
-  const id = String(rows(pharmacyId)[0]!["id"]);
+  const real = () => rows(pharmacyId).filter((r) => r["outcome"] === "success");
+  const id = String(real()[0]!["id"]);
   await assert.rejects(storage.transaction(scope, (tx) => tx.update("audit_events", id, { action: "x.y" })), code("rule"));
   await assert.rejects(storage.transaction(scope, (tx) => tx.remove("audit_events", id)), code("invalid"));
-  assert.equal(rows(pharmacyId).length, 1);
+  assert.equal(real().length, 1);
 });
 
 test("read-only units of work have no audit", async () => {

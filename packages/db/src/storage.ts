@@ -108,6 +108,9 @@ export interface SessionRecord {
   userStatus: string;
 }
 
+/** Task 2.8.2.4. Names the operation, so a refusal or failure is recorded under it. Never put secrets here. */
+export type AuditOperation = Pick<AuditEvent, "action" | "entityType" | "entityId">;
+
 export interface Storage {
   /** First-run setup: creates the pharmacy row and returns its id. */
   createPharmacy(values: { name: string; currency_code: string }): Promise<string>;
@@ -147,9 +150,14 @@ export interface Storage {
    * Empty for an unknown, disabled or locked user. For showing or hiding buttons; the checks that count are done by read/transaction.
    */
   permissionsOf(pharmacyId: string, userId: string): Promise<ReadonlySet<string>>;
-  read<T>(scope: Scope, work: (reader: Reader) => Promise<T>): Promise<T>;
+  /** A refused read is recorded as "denied" (task 2.8.2.4); other read errors are not recorded. */
+  read<T>(scope: Scope, work: (reader: Reader) => Promise<T>, operation?: AuditOperation): Promise<T>;
   /** Atomic. Do NOT call storage.* inside `work` (it would wait on itself); use `tx`. Permission checks: see Scope. */
-  transaction<T>(scope: Scope, work: (tx: Transaction) => Promise<T>): Promise<T>;
+  /**
+   * Task 2.8.2.4: if it is refused or fails, then AFTER the rollback one event ("denied" or "failure") is written in its own
+   * transaction. The caller always gets the original error. Calls with no user and no `system` are refused and not recorded.
+   */
+  transaction<T>(scope: Scope, work: (tx: Transaction) => Promise<T>, operation?: AuditOperation): Promise<T>;
   close(): Promise<void>;
 }
 
@@ -159,6 +167,8 @@ export interface StorageOptions {
   newId?: () => string;
   /** Signs audit rows (task 2.8.2.3). Without it `tx.audit()` refuses. Its key must never be logged or stored in the database. */
   audit?: AuditSigner;
+  /** Task 2.8.2.4. Told when a refusal or failure could not be recorded. */
+  onAuditFailure?: (error: StorageError) => void;
 }
 
 const OPS = { ne: "<>", lt: "<", lte: "<=", gt: ">", gte: ">=", like: "LIKE" } as const;
@@ -217,6 +227,9 @@ function checkCatalog(catalog: AccessCatalog): void {
     names.add(name);
   }
 }
+
+/** The storage step that threw, for the audit record. */
+interface Step { table: string; op: "get" | "list" | "insert" | "update" | "remove" }
 
 /** What the caller of one unit of work may do. */
 interface Actor { system: boolean; userId: string | undefined; granted: ReadonlySet<string> }
@@ -491,28 +504,73 @@ export async function openStorage(driver: SqlDriver, options: StorageOptions = {
     return { id: row.id, seq, hmac: signed.hmac };
   }
 
+  /**
+   * Task 2.8.2.4. Called after the rollback, still inside the same exclusive slot. Never throws: the caller must get the
+   * original error. Metadata holds only stable identifiers (code, permission, table, step), never values or messages.
+   */
+  async function recordRefusal(own: Scope, error: unknown, step: Step | undefined, operation: AuditOperation | undefined, readOnly: boolean): Promise<void> {
+    if (signer === undefined) return;
+    const failed = toStorageError(error);
+    const denied = failed.code === "forbidden";
+    if (readOnly && !denied) return;
+    const metadata: Record<string, string> = { code: failed.code };
+    if (failed.permission !== undefined) metadata["permission"] = failed.permission;
+    if (step && schema.has(step.table)) Object.assign(metadata, { table: step.table, step: step.op });
+    try {
+      await driver.exec("BEGIN IMMEDIATE");
+      try {
+        // An unknown user or device would break a foreign key and lose the event: record it without them.
+        const known = async (table: "users" | "devices", id: string | undefined): Promise<boolean> =>
+          !!id && (await driver.all(`SELECT 1 AS x FROM ${table} WHERE pharmacy_id = ? AND id = ?`, [own.pharmacyId, id])).length > 0;
+        const scope: Scope = { pharmacyId: own.pharmacyId };
+        if (await known("users", own.userId)) scope.userId = own.userId!;
+        if (await known("devices", own.deviceId)) scope.deviceId = own.deviceId!;
+        await appendAudit(scope, {
+          action: operation?.action ?? (denied ? "access.denied" : "operation.failed"),
+          entityType: operation?.entityType ?? null,
+          entityId: operation?.entityId ?? null,
+          outcome: denied ? "denied" : "failure",
+          metadata,
+        });
+        await driver.exec("COMMIT");
+      } catch (e) {
+        await driver.exec("ROLLBACK").catch(() => undefined);
+        throw e;
+      }
+    } catch (e) {
+      try { options.onAuditFailure?.(toStorageError(e)); } catch { /* the original error matters more */ }
+    }
+  }
+
   /** `internal` is for named methods of this layer (they are their own authority): no permission check, scope still applies. */
-  function run<T>(scope: Scope, begin: string, work: (tx: Transaction) => Promise<T>, internal = false): Promise<T> {
+  function run<T>(scope: Scope, begin: string, work: (tx: Transaction) => Promise<T>, internal = false, operation?: AuditOperation): Promise<T> {
     const own: Scope = { ...scope };
+    const op = operation === undefined ? undefined : { ...operation };
     return exclusive(async () => {
       if (!own.pharmacyId) throw new StorageError("invalid", "pharmacyId is required");
       if (!internal && own.system !== true && !own.userId) throw forbidden(); // nothing is opened for an anonymous caller
+      if (op) normalizeAuditEvent(op); // a bad description is a bug: refuse before anything starts
+      const steps = new WeakMap<object, Step>();
       let open = true;
       let actor: Actor = SYSTEM_ACTOR;
       const pending: Promise<unknown>[] = [];
       let auditTail: Promise<unknown> = Promise.resolve(); // two audit() calls without `await` must not read the same "last row"
-      const guard = <R>(op: () => Promise<R>): Promise<R> => {
+      const guard = <R>(action: () => Promise<R>, step?: Step): Promise<R> => {
         if (!open) return Promise.reject(new StorageError("closed", "transaction already finished"));
-        const p = op().catch((e: unknown) => { throw toStorageError(e); });
+        const p = action().catch((e: unknown) => {
+          const error = toStorageError(e);
+          if (step) steps.set(error, step);
+          throw error;
+        });
         pending.push(p);
         return p;
       };
       const tx: Transaction = {
-        get: (t, id) => guard(async () => (await list(own, t, { where: { id }, limit: 1 }, readAccess(t, own, actor)))[0]),
-        list: (t, o) => guard(async () => list(own, t, o, readAccess(t, own, actor))),
-        insert: (t, v) => guard(async () => { writeAccess(t, "insert", v, actor); return insert(own, t, v); }),
-        update: (t, id, p, v) => guard(async () => { writeAccess(t, "update", p, actor); return update(own, t, id, p, v); }),
-        remove: (t, id) => guard(async () => { writeAccess(t, "remove", undefined, actor); return remove(own, t, id); }),
+        get: (t, id) => guard(async () => (await list(own, t, { where: { id }, limit: 1 }, readAccess(t, own, actor)))[0], { table: t, op: "get" }),
+        list: (t, o) => guard(async () => list(own, t, o, readAccess(t, own, actor)), { table: t, op: "list" }),
+        insert: (t, v) => guard(async () => { writeAccess(t, "insert", v, actor); return insert(own, t, v); }, { table: t, op: "insert" }),
+        update: (t, id, p, v) => guard(async () => { writeAccess(t, "update", p, actor); return update(own, t, id, p, v); }, { table: t, op: "update" }),
+        remove: (t, id) => guard(async () => { writeAccess(t, "remove", undefined, actor); return remove(own, t, id); }, { table: t, op: "remove" }),
         audit: (event) => guard(() => {
           const step = auditTail.then(() => appendAudit(own, event));
           auditTail = step.catch(() => undefined);
@@ -534,6 +592,8 @@ export async function openStorage(driver: SqlDriver, options: StorageOptions = {
         open = false;
         await Promise.allSettled(pending);
         await driver.exec("ROLLBACK").catch(() => undefined);
+        // Named methods (internal) write their own events: task 2.8.2.5.
+        if (!internal) await recordRefusal(own, error, typeof error === "object" && error !== null ? steps.get(error) : undefined, op, begin === "BEGIN");
         throw error;
       }
     });
@@ -738,8 +798,8 @@ export async function openStorage(driver: SqlDriver, options: StorageOptions = {
         throw error;
       }
     }),
-    read: (scope, work) => run(scope, "BEGIN", ({ get, list: l, can, require }) => work({ get, list: l, can, require })),
-    transaction: (scope, work) => run(scope, "BEGIN IMMEDIATE", work),
+    read: (scope, work, operation) => run(scope, "BEGIN", ({ get, list: l, can, require }) => work({ get, list: l, can, require }), false, operation),
+    transaction: (scope, work, operation) => run(scope, "BEGIN IMMEDIATE", work, false, operation),
     close: async () => {
       if (closed) return;
       const done = exclusive(() => driver.close());
