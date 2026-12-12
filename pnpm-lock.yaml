@@ -20,6 +20,9 @@ importers:
       '@sis/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@sis/ui':
+        specifier: workspace:*
+        version: link:../../packages/ui
       expo:
         specifier: ^58.0.0
         version: 58.1.1(@babel/core@7.29.17)(@expo/dom-webview@58.0.2)(react-native@0.88.1(@babel/core@7.29.17)(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)(typescript@6.0.3)
@@ -59,6 +62,12 @@ importers:
         version: 2.1.9(@types/node@26.6.11)(lightningcss@1.33.0)(terser@5.51.4)
 
   packages/db:
+    devDependencies:
+      typescript:
+        specifier: ^5.6.3
+        version: 5.9.3
+
+  packages/ui:
     devDependencies:
       typescript:
         specifier: ^5.6.3

@@ -1,6 +1,10 @@
 import { useEffect, useState } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { DEFAULT_THEME_MODE, getColors, layout, space } from "@sis/ui";
 import { runChecks, type Check } from "./src/verify";
+
+// Task 3.1: colors and spacing come from @sis/ui. Switching the mode is task 3.3, so this screen uses the default (White).
+const colors = getColors(DEFAULT_THEME_MODE);
 
 const MARK = { pass: "✅", fail: "❌", pending: "⏳" } as const;
 
@@ -22,9 +26,9 @@ export default function App() {
 }
 
 const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: "#ffffff" },
-  content: { padding: 24, paddingTop: 64, gap: 12 },
-  title: { fontSize: 26, fontWeight: "700", color: "#0b1f44", textAlign: "center" },
-  text: { fontSize: 16, color: "#0b1f44", textAlign: "center", writingDirection: "rtl" },
-  card: { borderWidth: 1, borderColor: "#d7e3f7", borderRadius: 12, padding: 14 },
+  page: { flex: 1, backgroundColor: colors.background },
+  content: { padding: layout.screenPadding, paddingTop: space[16], gap: layout.itemGap },
+  title: { fontSize: 26, fontWeight: "700", color: colors.text, textAlign: "center" },
+  text: { fontSize: 16, color: colors.text, textAlign: "center", writingDirection: "rtl" },
+  card: { borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, borderRadius: 12, padding: layout.cardPadding },
 });

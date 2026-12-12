@@ -26,7 +26,7 @@ Allowed licenses: MIT, Apache-2.0, BSD-2-Clause, BSD-3-Clause, ISC. Anything els
 | `expo-sqlite` | runtime (apps/mobile) | `~58.0.18` | 58.0.18 | MIT | Local SQLite database, built with SQLCipher encryption (useSQLCipher in apps/mobile/app.json). |
 | `react` | runtime (apps/mobile) | `19.3.0` | 19.3.0 | MIT | UI library (stack decision in docs/SPEC.md). |
 | `react-native` | runtime (apps/mobile) | `0.88.1` | 0.88.1 | MIT | Native UI runtime for Android (stack decision in docs/SPEC.md). |
-| `typescript` | dev (., apps/mobile, packages/core, packages/db) | `^5.6.3`, `~6.0.3` | 5.9.3, 6.0.3 | Apache-2.0 | Type checker for every workspace. Two ranges are in use: ^5.6.3 (root, core, db) and ~6.0.3 (mobile). |
+| `typescript` | dev (., apps/mobile, packages/core, packages/db, packages/ui) | `^5.6.3`, `~6.0.3` | 5.9.3, 6.0.3 | Apache-2.0 | Type checker for every workspace. Two ranges are in use: ^5.6.3 (root, core, db, ui) and ~6.0.3 (mobile). |
 | `vitest` | dev (packages/core) | `^2.1.8` | 2.1.9 | MIT | Test runner for @sis/core. |
 
 ## pnpm audit

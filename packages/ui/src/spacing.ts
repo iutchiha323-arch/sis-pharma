@@ -1,0 +1,36 @@
+// Spacing tokens (task 3.1). One 4-point scale. Values are density-independent pixels.
+// RTL: spacing here is direction-free. Screens must use start/end (paddingStart, marginEnd), never left/right.
+
+export const space = Object.freeze({
+  0: 0,
+  1: 4,
+  2: 8,
+  3: 12,
+  4: 16,
+  5: 20,
+  6: 24,
+  8: 32,
+  10: 40,
+  12: 48,
+  16: 64,
+} as const);
+
+export type SpaceStep = keyof typeof space;
+
+/** Named layout measures, so screens never pick their own numbers. */
+export const layout = Object.freeze({
+  /** Outer padding of a screen on a phone. */
+  screenPadding: space[4],
+  /** Outer padding of a screen on a tablet or wide window. */
+  screenPaddingWide: space[6],
+  /** Gap between neighbouring blocks on a screen. */
+  sectionGap: space[6],
+  /** Gap between neighbouring items inside a block. */
+  itemGap: space[3],
+  /** Padding inside a card. */
+  cardPadding: space[4],
+  /** Smallest height or width of anything tappable. */
+  touchTarget: space[12],
+  /** Widest a reading column or form may grow on a large window. */
+  maxContentWidth: 960,
+} as const);
