@@ -1,21 +1,29 @@
 import { useEffect, useState } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
-import { DEFAULT_THEME_MODE, getColors, layout, space } from "@sis/ui";
+import { DEFAULT_LANGUAGE, DEFAULT_THEME_MODE, getColors, layout, space, textStyles, writingDirectionFor } from "@sis/ui";
+import { useAppFonts } from "./src/fonts";
+import { applyLayoutDirection } from "./src/rtl";
 import { runChecks, type Check } from "./src/verify";
 
-// Task 3.1: colors and spacing come from @sis/ui. Switching the mode is task 3.3, so this screen uses the default (White).
+// Task 3.1: colors and spacing come from @sis/ui. Task 3.2: font and direction too.
+// Switching the mode is task 3.3, so this screen uses the default (White).
 const colors = getColors(DEFAULT_THEME_MODE);
+const direction = applyLayoutDirection(DEFAULT_LANGUAGE);
 
 const MARK = { pass: "✅", fail: "❌", pending: "⏳" } as const;
 
 export default function App() {
+  const fonts = useAppFonts();
   const [checks, setChecks] = useState<Check[] | null>(null);
   useEffect(() => { void runChecks().then(setChecks); }, []);
+  if (fonts === "loading") return <View style={styles.page} />;
   return (
     <ScrollView style={styles.page} contentContainerStyle={styles.content}>
       <Text style={styles.title}>SIS PHARMA</Text>
       <Text style={styles.text}>فحص تشفير قاعدة البيانات</Text>
       <Text style={styles.text}>{__DEV__ ? "⚠️ نسخة تطوير: لا تُعتمد النتيجة" : "نسخة إنتاج"}</Text>
+      {fonts === "error" ? <View style={styles.card}><Text style={styles.text}>{MARK.fail} تعذّر تحميل الخط العربي، يُستخدم خط النظام</Text></View> : null}
+      {direction.restartNeeded ? <View style={styles.card}><Text style={styles.text}>{MARK.pending} أعد تشغيل التطبيق مرة واحدة لتفعيل اتجاه RTL</Text></View> : null}
       {checks === null ? <Text style={styles.text}>جارٍ الفحص…</Text> : checks.map((c) => (
         <View key={c.label} style={styles.card}>
           <Text style={styles.text}>{MARK[c.state]} {c.label}</Text>
@@ -28,7 +36,7 @@ export default function App() {
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: colors.background },
   content: { padding: layout.screenPadding, paddingTop: space[16], gap: layout.itemGap },
-  title: { fontSize: 26, fontWeight: "700", color: colors.text, textAlign: "center" },
-  text: { fontSize: 16, color: colors.text, textAlign: "center", writingDirection: "rtl" },
+  title: { ...textStyles.heading, color: colors.text, textAlign: "center" },
+  text: { ...textStyles.body, color: colors.text, textAlign: "center", writingDirection: writingDirectionFor(DEFAULT_LANGUAGE) },
   card: { borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, borderRadius: 12, padding: layout.cardPadding },
 });

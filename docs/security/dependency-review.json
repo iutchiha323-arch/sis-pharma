@@ -1,6 +1,6 @@
 {
   "policy": {
-    "allowedLicenses": ["MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC"]
+    "allowedLicenses": ["MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "MIT AND OFL-1.1"]
   },
   "dependencies": [
     {
@@ -34,6 +34,22 @@
       "scope": "runtime",
       "license": "MIT",
       "reason": "App framework and Android build tooling (stack decision in docs/SPEC.md)."
+    },
+    {
+      "ecosystem": "npm",
+      "name": "expo-font",
+      "specs": ["~58.0.12"],
+      "scope": "runtime",
+      "license": "MIT",
+      "reason": "Loads the Arabic font files at start-up (task 3.2)."
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@expo-google-fonts/cairo",
+      "specs": ["^0.4.2"],
+      "scope": "runtime",
+      "license": "MIT AND OFL-1.1",
+      "reason": "The Cairo font files (task 3.2). Package license MIT; the fonts are SIL Open Font License 1.1, free to embed and redistribute with the app."
     },
     {
       "ecosystem": "npm",

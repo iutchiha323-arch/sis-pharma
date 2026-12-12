@@ -5,7 +5,7 @@ Generated 2026-12-12 by `node scripts/deps-review.mjs write-doc` from `docs/secu
 ## Rule
 Every direct dependency must be listed in `docs/security/dependency-review.json` with its exact version range, an allowed license and a reason. `pnpm check:deps` (part of `pnpm test`) fails if a dependency is added, if a range changes without being reviewed, if a dependency is not from the registry as a plain version range, if a license is outside the policy, or if an entry is no longer used. When it fails, edit the manifest in the same commit so the change is seen in review.
 
-Allowed licenses: MIT, Apache-2.0, BSD-2-Clause, BSD-3-Clause, ISC. Anything else needs an explicit owner decision and a policy change.
+Allowed licenses: MIT, Apache-2.0, BSD-2-Clause, BSD-3-Clause, ISC, MIT AND OFL-1.1. Anything else needs an explicit owner decision and a policy change.
 
 ## What the check does not cover
 - Transitive dependencies: only `pnpm audit` (below) looks at those.
@@ -28,6 +28,8 @@ Allowed licenses: MIT, Apache-2.0, BSD-2-Clause, BSD-3-Clause, ISC. Anything els
 | `react-native` | runtime (apps/mobile) | `0.88.1` | 0.88.1 | MIT | Native UI runtime for Android (stack decision in docs/SPEC.md). |
 | `typescript` | dev (., apps/mobile, packages/core, packages/db, packages/ui) | `^5.6.3`, `~6.0.3` | 5.9.3, 6.0.3 | Apache-2.0 | Type checker for every workspace. Two ranges are in use: ^5.6.3 (root, core, db, ui) and ~6.0.3 (mobile). |
 | `vitest` | dev (packages/core) | `^2.1.8` | 2.1.9 | MIT | Test runner for @sis/core. |
+| `expo-font` | runtime (apps/mobile) | `~58.0.12` | 58.0.12 | MIT | Loads the Arabic font files at start-up (task 3.2). |
+| `@expo-google-fonts/cairo` | runtime (apps/mobile) | `^0.4.2` | 0.4.2 | MIT AND OFL-1.1 | The Cairo font files (task 3.2). Package license MIT; the fonts are SIL Open Font License 1.1, free to embed and redistribute with the app. |
 
 ## pnpm audit
 
