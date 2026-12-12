@@ -12,10 +12,12 @@ import { LoginScreen } from "./src/auth/LoginScreen";
 import { NoticeCard } from "./src/auth/Notice";
 import { OwnerSetupScreen } from "./src/auth/OwnerSetupScreen";
 import { Button } from "./src/components/Button";
+import { NotificationProvider } from "./src/components/Notifications";
 import { SignedInScreen } from "./src/SignedInScreen";
 
 // Task 3.1: colors and spacing come from @sis/ui. Task 3.2: font and direction too. Task 3.4: cards and buttons from src/components.
 // Task 3.3: the mode (Day, Night, Black, White) is chosen and remembered by ThemeProvider; no screen fixes its own colors.
+// Task 3.9: dialogs (components/Dialog) and notifications (NotificationProvider) work over any screen.
 // Task 3.5: the first visible screen is the owner setup (first run) or the sign-in; a living saved session goes straight in.
 const direction = applyLayoutDirection(DEFAULT_LANGUAGE);
 
@@ -115,7 +117,9 @@ function Root() {
 export default function App() {
   return (
     <ThemeProvider>
-      <Root />
+      <NotificationProvider>
+        <Root />
+      </NotificationProvider>
     </ThemeProvider>
   );
 }

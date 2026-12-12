@@ -1,0 +1,89 @@
+// The app dialog (task 3.9). What it shows and what may close it is decided in @sis/ui (feedback.ts: dialogPlan, dialogActionLabel).
+// - Buttons have words that say what they do. A danger confirmation without its own words is NOT shown (it returns nothing): the screen must say what will happen.
+// - Closing by the back button or by a tap on the dimmed area follows dialogPlan: never while the work runs, and a tap outside never decides a danger dialog.
+// - It is the system Modal: a screen reader stays inside it. Colors come from the palette (scrim, surface, text); no native Alert is used, because it ignores the mode, RTL and these rules.
+// - `onCancel` is also the "close" of an information dialog.
+// This version holds words only. A dialog with fields inside needs the keyboard frame of 3.8 and is made when the first screen asks for it.
+import { Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import {
+  DEFAULT_LANGUAGE, DIALOG_METRICS, FEEDBACK_TEXT, dialogActionLabel, dialogColors, dialogPlan, elevationFor, textStyles, withStatusWord, writingDirectionFor,
+  type DialogKind, type StatusKind,
+} from "@sis/ui";
+import { useTheme } from "../theme";
+import { Button } from "./Button";
+
+export interface DialogProps {
+  readonly visible: boolean;
+  readonly kind: DialogKind;
+  readonly title: string;
+  readonly message: string;
+  /** Adds the word of the status before the title (for an error, a warning...), so the kind is read, not only seen. */
+  readonly status?: StatusKind;
+  /** Words of the main action. Required for a danger dialog: say exactly what will happen ("حذف المنتج"). */
+  readonly confirmLabel?: string | undefined;
+  readonly cancelLabel?: string | undefined;
+  readonly closeLabel?: string | undefined;
+  /** The action is running: nothing can close the dialog and nothing can be pressed twice. */
+  readonly busy?: boolean;
+  readonly onConfirm?: () => void;
+  readonly onCancel: () => void;
+}
+
+const direction = writingDirectionFor(DEFAULT_LANGUAGE);
+const styles = StyleSheet.create({
+  root: { flex: 1, alignItems: "center", justifyContent: "center", padding: DIALOG_METRICS.margin },
+});
+
+export function Dialog({ visible, kind, title, message, status, confirmLabel, cancelLabel, closeLabel, busy = false, onConfirm, onCancel }: DialogProps) {
+  const { colors, mode } = useTheme();
+  const { height } = useWindowDimensions();
+  const plan = dialogPlan(kind, busy);
+  const words = { confirmLabel, cancelLabel, closeLabel };
+  const labels = plan.actions.map((a) => dialogActionLabel(kind, a.role, words));
+  if (labels.some((l) => l === undefined)) return null; // a dialog whose buttons cannot say what they do is never shown
+  const look = dialogColors(colors);
+  const shadow = elevationFor(mode, "medium", colors);
+
+  return (
+    <Modal visible={visible} transparent animationType="fade" statusBarTranslucent onRequestClose={() => { if (plan.dismissOnBack) onCancel(); }}>
+      <View style={[styles.root, { backgroundColor: look.scrim }]}>
+        <Pressable
+          accessible={false}
+          importantForAccessibility="no"
+          style={StyleSheet.absoluteFill}
+          onPress={() => { if (plan.dismissOnScrim) onCancel(); }}
+        />
+        <View
+          style={{
+            width: "100%", maxWidth: DIALOG_METRICS.maxWidth, maxHeight: height * DIALOG_METRICS.maxHeightRatio, padding: DIALOG_METRICS.padding, gap: DIALOG_METRICS.gap,
+            backgroundColor: look.background, borderColor: look.border, borderWidth: DIALOG_METRICS.borderWidth, borderRadius: DIALOG_METRICS.borderRadius, ...shadow,
+          }}
+        >
+          <Text accessibilityRole="header" style={{ ...textStyles.title, color: look.title, writingDirection: direction }}>
+            {status === undefined ? title : withStatusWord(status, title)}
+          </Text>
+          <ScrollView style={{ flexShrink: 1 }}>
+            <Text style={{ ...textStyles.body, color: look.message, writingDirection: direction }}>{message}</Text>
+          </ScrollView>
+          <View style={{ gap: DIALOG_METRICS.actionsGap }}>
+            {plan.actions.map((a, i) => (
+              <Button
+                key={a.role}
+                label={labels[i] ?? FEEDBACK_TEXT.close}
+                variant={a.variant}
+                disabled={a.disabled}
+                loading={a.loading}
+                fullWidth
+                onPress={() => {
+                  if (busy) return;
+                  if (a.role === "confirm") onConfirm?.();
+                  else onCancel();
+                }}
+              />
+            ))}
+          </View>
+        </View>
+      </View>
+    </Modal>
+  );
+}

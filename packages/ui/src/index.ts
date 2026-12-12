@@ -3,6 +3,8 @@ export * from "./colors.ts";
 export * from "./components.ts";
 export * from "./contrast.ts";
 export * from "./elevation.ts";
+export * from "./feedback.ts";
+export * from "./keyboard.ts";
 export * from "./radius.ts";
 export * from "./rtl.ts";
 export * from "./spacing.ts";

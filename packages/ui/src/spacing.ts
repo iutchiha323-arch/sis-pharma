@@ -37,4 +37,9 @@ export const layout = Object.freeze({
   maxContentWidth: 960,
   /** Widest a sign-in or setup form may grow (task 3.5), so it stays a card in the middle of a tablet or a window. */
   formMaxWidth: 440,
+  /**
+   * Empty room kept at the END of every scrolling screen (task 3.8), so the last item can always be scrolled above the translucent
+   * system navigation bar (3 buttons are 48 high, gesture bars are lower). The exact bar height needs a native inset API: not decided yet.
+   */
+  scrollBottomClearance: space[16],
 } as const);

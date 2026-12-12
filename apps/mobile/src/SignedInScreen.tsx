@@ -7,6 +7,7 @@ import type { Storage } from "@sis/db";
 import { Button } from "./components/Button";
 import { Card, CardText } from "./components/Card";
 import { NoticeCard } from "./auth/Notice";
+import { FeedbackPreview } from "./FeedbackPreview";
 import { signOut } from "./session";
 import { ThemeSwitcher } from "./ThemeSwitcher";
 import { useThemedStyles } from "./theme";
@@ -16,7 +17,7 @@ const MARK = { pass: "✅", fail: "❌", pending: "⏳" } as const;
 
 const makeStyles = (colors: Readonly<ColorTokens>) => StyleSheet.create({
   page: { flex: 1, backgroundColor: colors.background },
-  content: { padding: layout.screenPadding, paddingTop: space[16], paddingBottom: space[16], gap: layout.itemGap, width: "100%", maxWidth: layout.maxContentWidth, alignSelf: "center" },
+  content: { padding: layout.screenPadding, paddingTop: space[16], paddingBottom: layout.scrollBottomClearance, gap: layout.itemGap, width: "100%", maxWidth: layout.maxContentWidth, alignSelf: "center" },
   title: { ...textStyles.heading, color: colors.text, textAlign: "center", writingDirection: writingDirectionFor(DEFAULT_LANGUAGE) },
 });
 
@@ -63,6 +64,7 @@ export function SignedInScreen({ storage, displayName, onSignedOut }: SignedInSc
       {leaveFailed ? <NoticeCard notice={{ status: "danger", text: "تعذّر تسجيل الخروج. حاول مرة أخرى." }} /> : null}
       <Button label="تسجيل الخروج" onPress={() => { void leave(); }} variant="secondary" loading={leaving} fullWidth />
       <ThemeSwitcher />
+      <FeedbackPreview />
       <Card>
         <CardText role="label">فحص تشفير قاعدة البيانات</CardText>
         <CardText role="bodySmall">{__DEV__ ? "⚠️ نسخة تطوير: لا تُعتمد النتيجة" : "نسخة إنتاج"}</CardText>

@@ -110,7 +110,7 @@ export function statusColors(kind: StatusKind, c: Readonly<ColorTokens>): Status
 }
 
 // ---------------------------------------------------------------- text fields (task 3.5)
-// The first version, made for the sign-in and setup screens. Keyboard and scrolling rules are task 3.8.
+// First made for the sign-in and setup screens (3.5). Keyboard, field kinds and scrolling rules are in keyboard.ts (3.8).
 // A field is never told apart by color alone: an error also shows its message in words under the field.
 
 export const FIELD_STATES = ["default", "focused", "error", "disabled"] as const;
@@ -146,4 +146,6 @@ export const FIELD_METRICS = Object.freeze({
   paddingHorizontal: space[4],
   paddingVertical: space[2],
   textRole: "body" as TextRole,
+  /** A multi-line field (notes) starts two touch targets high and grows with its text. */
+  multilineMinHeight: layout.touchTarget * 2,
 } as const);
