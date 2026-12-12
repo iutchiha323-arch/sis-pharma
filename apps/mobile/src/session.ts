@@ -1,12 +1,12 @@
 import * as Crypto from "expo-crypto";
-import * as SecureStore from "expo-secure-store";
 import { createSessionService, type GuardedLoginResult, type LoggedInUser, type LoginInput, type SessionCheck } from "@sis/core";
-import type { Storage } from "@sis/db";
+import { readSessionToken, type SecretRef, type Storage } from "@sis/db";
 import { ensureAccessControl } from "./access";
 import { loginWithPassword } from "./login";
+import { appVault } from "./secret-store";
 
-// The session token lives only in Keystore-backed secure storage; the database keeps its hash.
-const TOKEN_KEY = "sis.session";
+// The session token lives only in the secret vault (Keystore-backed, stored as "sis.session"); the database keeps its hash.
+const TOKEN: SecretRef = { kind: "session_token" };
 
 const services = new WeakMap<Storage, ReturnType<typeof createSessionService>>();
 function sessions(storage: Storage): ReturnType<typeof createSessionService> {
@@ -30,7 +30,7 @@ export async function signIn(storage: Storage, input: LoginInput): Promise<SignI
   const service = sessions(storage);
   const started = await service.start(login.user);
   try {
-    await SecureStore.setItemAsync(TOKEN_KEY, started.token);
+    await appVault.set(TOKEN, started.token);
   } catch (error) {
     await service.end(started.token).catch(() => undefined); // do not leave a session nobody can use or close
     throw error;
@@ -43,16 +43,16 @@ export async function signIn(storage: Storage, input: LoginInput): Promise<SignI
  * it also counts as activity. A dead session is removed from the device.
  */
 export async function getCurrentSession(storage: Storage): Promise<SessionCheck> {
-  const token = await SecureStore.getItemAsync(TOKEN_KEY);
+  const token = await readSessionToken(appVault); // a damaged token is deleted and read as no token
   if (!token) return { ok: false, reason: "invalid" };
   const check = await sessions(storage).validate(token);
-  if (!check.ok) await SecureStore.deleteItemAsync(TOKEN_KEY).catch(() => undefined);
+  if (!check.ok) await appVault.delete(TOKEN).catch(() => undefined);
   return check;
 }
 
 /** Logout. The token leaves the device first, so the person is out even if the database step fails. */
 export async function signOut(storage: Storage): Promise<void> {
-  const token = await SecureStore.getItemAsync(TOKEN_KEY);
-  await SecureStore.deleteItemAsync(TOKEN_KEY);
+  const token = await readSessionToken(appVault);
+  await appVault.delete(TOKEN);
   if (token) await sessions(storage).end(token);
 }

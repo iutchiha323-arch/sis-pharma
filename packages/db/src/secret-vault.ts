@@ -3,7 +3,8 @@
 // Rules (docs/security/SECRETS-INVENTORY.md): names are built here and never anywhere else; the four names that exist today never change
 // (renaming `dbkey.<db>` would leave every existing database without its key); a value of the wrong format is refused and never replaced;
 // a database key or an audit key is never overwritten or deleted by this interface; no error carries a value, a name or the platform's own message.
-import { parseAuditCheckpoint } from "./audit-checkpoint.ts";
+import { parseAuditCheckpoint, type AuditCheckpointStore } from "./audit-checkpoint.ts";
+import type { KeyStore } from "./encryption.ts";
 
 export const SECRET_KINDS = ["db_key", "audit_key", "audit_checkpoint", "session_token"] as const;
 export type SecretKind = (typeof SECRET_KINDS)[number];
@@ -125,4 +126,55 @@ export function createSecretVault(store: RawSecretStore): SecretVault {
       await guarded(() => store.delete(name));
     },
   };
+}
+
+// Task 2.9.1.3. Adapters that let the code that already exists (loadKey, loadAuditKey, openStorage) keep its own interfaces
+// while the values go through the vault. The names do not change, so everything an installed app already stored is found.
+
+type KeyRef = Extract<SecretRef, { kind: "db_key" | "audit_key" }>;
+
+/**
+ * A `KeyStore` of one key on top of the vault. A stored key of the wrong format, or one that does not read back, is reported with the
+ * caller's own error (`invalid()`, e.g. `new EncryptionError("key_invalid")`), so the app behaves as it did before the vault.
+ * Any other vault error (a store that failed, a key that would be overwritten) passes through unchanged. A bad reference is refused here.
+ */
+export function vaultKeyStore(vault: SecretVault, ref: KeyRef, invalid: () => Error): KeyStore {
+  secretName(ref);
+  const unreadable = (e: unknown, ...codes: SecretVaultErrorCode[]): boolean => e instanceof SecretVaultError && codes.includes(e.code);
+  return {
+    get: async () => {
+      try { return await vault.get(ref); } catch (e) { throw unreadable(e, "invalid_value") ? invalid() : e; }
+    },
+    set: async (key) => {
+      try { await vault.set(ref, key); } catch (e) { throw unreadable(e, "invalid_value", "readback_mismatch") ? invalid() : e; }
+    },
+  };
+}
+
+/**
+ * The checkpoint store of `openStorage` on top of the vault: one value per pharmacy, under `auditcp.<database>.<pharmacy id>`.
+ * A damaged stored checkpoint makes `get` throw, which the storage layer reports as `unreadable` and never overwrites.
+ * A bad database name is refused when the store is made, a bad pharmacy id when it is used.
+ */
+export function vaultCheckpointStore(vault: SecretVault, database: string): AuditCheckpointStore {
+  secretName({ kind: "audit_checkpoint", database, pharmacyId: "x" });
+  return {
+    get: (pharmacyId) => vault.get({ kind: "audit_checkpoint", database, pharmacyId }),
+    set: (pharmacyId, value) => vault.set({ kind: "audit_checkpoint", database, pharmacyId }, value),
+  };
+}
+
+/**
+ * The saved session token, or null. A token of the wrong format (damaged) is deleted and read as "no token": the person signs in again.
+ * Any other failure of the store is thrown.
+ */
+export async function readSessionToken(vault: SecretVault): Promise<string | null> {
+  const ref: SecretRef = { kind: "session_token" };
+  try {
+    return await vault.get(ref);
+  } catch (e) {
+    if (!(e instanceof SecretVaultError) || e.code !== "invalid_value") throw e;
+    await vault.delete(ref).catch(() => undefined);
+    return null;
+  }
 }

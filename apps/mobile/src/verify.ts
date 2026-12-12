@@ -1,6 +1,6 @@
-import * as SecureStore from "expo-secure-store";
-import { applyKey, auditCheckpointKey } from "@sis/db";
-import { auditCheckpointPrefix, connect, databaseFile, openAppStorage } from "./database";
+import { applyKey } from "@sis/db";
+import { connect, databaseFile, openAppStorage } from "./database";
+import { appVault, deviceStore } from "./secret-store";
 import { runArgon2Checks } from "./verify-argon2";
 
 export interface Check { label: string; state: "pass" | "fail" | "pending" }
@@ -28,7 +28,7 @@ export async function runChecks(): Promise<Check[]> {
     const storage = await openAppStorage(NAME);
     add("SQLCipher موجود وفُتحت القاعدة بالمفتاح الصحيح", true);
 
-    const saved = await SecureStore.getItemAsync(PHARMACY);
+    const saved = await deviceStore.get(PHARMACY);
     let pharmacyId: string;
     if (saved) {
       pharmacyId = saved;
@@ -36,7 +36,7 @@ export async function runChecks(): Promise<Check[]> {
       add("البيانات باقية من تشغيل سابق", row !== undefined);
     } else {
       pharmacyId = await storage.createPharmacy({ name: "VERIFY-PLAINTEXT-MARKER", currency_code: "YER" });
-      await SecureStore.setItemAsync(PHARMACY, pharmacyId);
+      await deviceStore.set(PHARMACY, pharmacyId);
       checks.push({ label: "أعد تشغيل الهاتف ثم افتح التطبيق للتحقق من بقاء البيانات", state: "pending" });
     }
 
@@ -54,9 +54,12 @@ export async function runChecks(): Promise<Check[]> {
     const chain = await storage.verifyAuditChain(scope);
     add("سلسلة التدقيق سليمة: كل التوقيعات والروابط والترتيب صحيحة",
       chain.ok && chain.issuesTotal === 0 && chain.checked >= 2 && chain.signed === chain.checked);
-    const savedPoint = await SecureStore.getItemAsync(auditCheckpointKey(auditCheckpointPrefix(NAME), pharmacyId));
+    const savedPoint = await appVault.get({ kind: "audit_checkpoint", database: NAME, pharmacyId });
     add("نقطة التحقق محفوظة خارج القاعدة وتطابق آخر صف في السجل",
       chain.checkpoint === "match" && chain.lastHmac !== null && savedPoint === `${chain.lastSeq}:${chain.lastHmac}`);
+    // Task 2.9.1.3. The database opened above with the keys the vault found under their usual names; both must be there, in the right format.
+    add("مخزن الأسرار: مفتاح القاعدة ومفتاح التدقيق محفوظان بأسمائهما المعتادة وبصيغتهما الصحيحة",
+      (await appVault.get({ kind: "db_key", database: NAME })) !== null && (await appVault.get({ kind: "audit_key", database: NAME })) !== null);
     await storage.close();
 
     const header = (await databaseFile(NAME).bytes()).slice(0, 16);

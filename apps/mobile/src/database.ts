@@ -1,9 +1,9 @@
 import * as Crypto from "expo-crypto";
 import { File } from "expo-file-system";
-import * as SecureStore from "expo-secure-store";
 import * as SQLite from "expo-sqlite";
-import { createKeyedCheckpointStore, openEncryptedDriver, openStorage, type SqlDriver, type Storage } from "@sis/db";
+import { AuditKeyError, EncryptionError, openEncryptedDriver, openStorage, vaultCheckpointStore, vaultKeyStore, type SqlDriver, type Storage } from "@sis/db";
 import { loadAuditSigner } from "./audit-signer";
+import { appVault } from "./secret-store";
 
 // Hermes has no global crypto; the storage layer needs it for UUIDv7.
 const g = globalThis as { crypto?: unknown };
@@ -13,9 +13,6 @@ export const databaseFile = (name: string) => {
   const path = `${String(SQLite.defaultDatabaseDirectory)}/${name}`;
   return new File(path.startsWith("file://") ? path : `file://${path}`);
 };
-
-/** Task 2.8.3.5. SecureStore names of the audit checkpoints of one database: `auditcp.<database name>.<pharmacy id>`. */
-export const auditCheckpointPrefix = (name: string): string => `auditcp.${name}`;
 
 export async function connect(name: string): Promise<SqlDriver> {
   const db = await SQLite.openDatabaseAsync(name, { useNewConnection: true });
@@ -28,38 +25,28 @@ export async function connect(name: string): Promise<SqlDriver> {
 }
 
 /**
- * The only way the app opens its database. The keys live in Android Keystore-backed storage:
- * `dbkey.<name>` encrypts the database, `auditkey.<name>` signs the audit chain (task 2.8.2.7, temporary until 2.9.1).
+ * The only way the app opens its database. Every secret goes through the secret vault (task 2.9.1.3, `./secret-store`), under the names
+ * the app always used: `dbkey.<n>` encrypts the database, `auditkey.<n>` signs the audit chain, `auditcp.<n>.<pharmacy id>` holds the
+ * last point of the chain outside the database file. A key of the wrong format is reported with the same errors as before.
  */
 export async function openAppStorage(name = "sis-pharma.db"): Promise<Storage> {
-  const keyName = `dbkey.${name}`;
-  const auditKeyName = `auditkey.${name}`;
   const driver = await openEncryptedDriver({
     connect: () => connect(name),
     databaseExists: async () => databaseFile(name).exists,
-    keyStore: {
-      get: () => SecureStore.getItemAsync(keyName),
-      set: (key) => SecureStore.setItemAsync(keyName, key),
-    },
+    keyStore: vaultKeyStore(appVault, { kind: "db_key", database: name }, () => new EncryptionError("key_invalid")),
     randomBytes: (n) => Crypto.getRandomBytes(n),
   });
   try {
     const audit = await loadAuditSigner({
       driver,
-      keyStore: {
-        get: () => SecureStore.getItemAsync(auditKeyName),
-        set: (key) => SecureStore.setItemAsync(auditKeyName, key),
-      },
+      keyStore: vaultKeyStore(appVault, { kind: "audit_key", database: name }, () => new AuditKeyError("key_invalid")),
       randomBytes: (n) => Crypto.getRandomBytes(n),
     });
     return await openStorage(driver, {
       audit,
-      // Task 2.8.3.5. The last point of each pharmacy's audit chain, kept OUTSIDE the database file (Keystore-backed): without it
+      // Task 2.8.3.5. The last point of each pharmacy's audit chain, kept OUTSIDE the database file (secret vault): without it
       // the deletion of the last rows of the log cannot be seen. Not a secret, but only the app can reach it.
-      auditCheckpoints: createKeyedCheckpointStore(auditCheckpointPrefix(name), {
-        get: (key) => SecureStore.getItemAsync(key),
-        set: (key, value) => SecureStore.setItemAsync(key, value),
-      }),
+      auditCheckpoints: vaultCheckpointStore(appVault, name),
       // Only the stable error code is logged: never a message, a value or a key.
       onAuditFailure: (error) => console.warn(`[audit] event not recorded (${error.code})`),
     });
