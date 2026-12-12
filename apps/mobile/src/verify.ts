@@ -1,4 +1,4 @@
-import { applyKey } from "@sis/db";
+import { applyKey, scanForPlaintext } from "@sis/db";
 import { connect, databaseFile, openAppStorage } from "./database";
 import { appVault, deviceStore } from "./secret-store";
 import { runArgon2Checks } from "./verify-argon2";
@@ -8,6 +8,10 @@ export interface Check { label: string; state: "pass" | "fail" | "pending" }
 
 const NAME = "sis-verify.db"; // separate from real data
 const PHARMACY = "verify.pharmacy";
+// Task 3.7. The marker is stored once as a pharmacy name. A plain SQLite file also always holds the text of its table definitions.
+// After the database is closed, the file is read back and none of these may be readable in it (see packages/db/src/file-scan.ts).
+const MARKER = "VERIFY-PLAINTEXT-MARKER";
+const PLAINTEXT_PROBES = [MARKER, "CREATE TABLE", "pharmacies"] as const;
 
 async function rejected(prepare: (d: Awaited<ReturnType<typeof connect>>) => Promise<void>): Promise<boolean> {
   const d = await connect(NAME);
@@ -31,12 +35,15 @@ export async function runChecks(): Promise<Check[]> {
 
     const saved = await deviceStore.get(PHARMACY);
     let pharmacyId: string;
+    let resumed = false; // true when this run follows an earlier one (for example after the phone was restarted)
     if (saved) {
       pharmacyId = saved;
+      resumed = true;
       const row = await storage.read({ pharmacyId: saved, system: true }, (r) => r.get("pharmacies", saved));
       add("البيانات باقية من تشغيل سابق", row !== undefined);
+      add("القيمة المحفوظة في التشغيل السابق تُقرأ كما كُتبت", row?.["name"] === MARKER);
     } else {
-      pharmacyId = await storage.createPharmacy({ name: "VERIFY-PLAINTEXT-MARKER", currency_code: "YER" });
+      pharmacyId = await storage.createPharmacy({ name: MARKER, currency_code: "YER" });
       await deviceStore.set(PHARMACY, pharmacyId);
       checks.push({ label: "أعد تشغيل الهاتف ثم افتح التطبيق للتحقق من بقاء البيانات", state: "pending" });
     }
@@ -55,6 +62,9 @@ export async function runChecks(): Promise<Check[]> {
     const chain = await storage.verifyAuditChain(scope);
     add("سلسلة التدقيق سليمة: كل التوقيعات والروابط والترتيب صحيحة",
       chain.ok && chain.issuesTotal === 0 && chain.checked >= 2 && chain.signed === chain.checked);
+    if (resumed) {
+      add("سلسلة التدقيق استمرت مع التشغيل السابق بالمفتاح نفسه (4 أحداث موقعة فأكثر)", chain.ok && chain.signed >= 4 && chain.signed === chain.checked);
+    }
     const savedPoint = await appVault.get({ kind: "audit_checkpoint", database: NAME, pharmacyId });
     add("نقطة التحقق محفوظة خارج القاعدة وتطابق آخر صف في السجل",
       chain.checkpoint === "match" && chain.lastHmac !== null && savedPoint === `${chain.lastSeq}:${chain.lastHmac}`);
@@ -63,9 +73,16 @@ export async function runChecks(): Promise<Check[]> {
       (await appVault.get({ kind: "db_key", database: NAME })) !== null && (await appVault.get({ kind: "audit_key", database: NAME })) !== null);
     await storage.close();
 
-    const header = (await databaseFile(NAME).bytes()).slice(0, 16);
-    add("ملف القاعدة مشفر (لا يحمل ترويسة SQLite)",
-      header.length === 16 && String.fromCharCode(...header) !== "SQLite format 3\u0000");
+    const dbBytes = await databaseFile(NAME).bytes();
+    const scan = scanForPlaintext(dbBytes, PLAINTEXT_PROBES);
+    add("ملف القاعدة مشفر (لا يحمل ترويسة SQLite)", dbBytes.length >= 16 && !scan.sqliteHeader);
+    add("ملف القاعدة لا يحوي نصاً مقروءاً: لا اسم الصيدلية ولا أسماء الجداول", dbBytes.length > 0 && scan.found.length === 0);
+    let sideFilesClean = true; // the journal files next to the database are checked too, when they exist
+    for (const suffix of ["-wal", "-journal"]) {
+      const side = databaseFile(`${NAME}${suffix}`);
+      if (side.exists && scanForPlaintext(await side.bytes(), PLAINTEXT_PROBES).found.length > 0) sideFilesClean = false;
+    }
+    add("ملفا السجل المرافقان للقاعدة (wal و journal)، إن وُجدا، لا يحويان نصاً مقروءاً", sideFilesClean);
     add("المفتاح الخاطئ مرفوض", await rejected((d) => applyKey(d, "0".repeat(63) + "1")));
     add("الفتح بدون مفتاح مرفوض", await rejected(async () => undefined));
   } catch (error) {
