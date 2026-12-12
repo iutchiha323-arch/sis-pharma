@@ -2,6 +2,7 @@ import { applyKey } from "@sis/db";
 import { connect, databaseFile, openAppStorage } from "./database";
 import { appVault, deviceStore } from "./secret-store";
 import { runArgon2Checks } from "./verify-argon2";
+import { runSecretPolicyChecks } from "./verify-secrets";
 
 export interface Check { label: string; state: "pass" | "fail" | "pending" }
 
@@ -70,6 +71,7 @@ export async function runChecks(): Promise<Check[]> {
   } catch (error) {
     add(`خطأ: ${error instanceof Error ? error.message : "غير معروف"}`, false);
   }
+  checks.push(...(await runSecretPolicyChecks())); // task 2.9.1.4: loss and damage cases on the real device store
   checks.push(...(await runArgon2Checks()));
   return checks;
 }
