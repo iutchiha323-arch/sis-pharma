@@ -31,6 +31,8 @@ export const layout = Object.freeze({
   cardPadding: space[4],
   /** Smallest height or width of anything tappable. */
   touchTarget: space[12],
+  /** Height of a large (prominent) button. */
+  touchTargetLarge: 56,
   /** Widest a reading column or form may grow on a large window. */
   maxContentWidth: 960,
 } as const);

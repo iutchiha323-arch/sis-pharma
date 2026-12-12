@@ -4,10 +4,13 @@ import { DEFAULT_LANGUAGE, layout, space, textStyles, writingDirectionFor, type 
 import { useAppFonts } from "./src/fonts";
 import { applyLayoutDirection } from "./src/rtl";
 import { ThemeProvider, useThemedStyles } from "./src/theme";
+import { Card } from "./src/components/Card";
+import { ComponentPreview } from "./src/ComponentPreview";
 import { ThemeSwitcher } from "./src/ThemeSwitcher";
 import { runChecks, type Check } from "./src/verify";
 
 // Task 3.1: colors and spacing come from @sis/ui. Task 3.2: font and direction too.
+// Task 3.4: cards and buttons come from src/components (looks in @sis/ui).
 // Task 3.3: the mode (Day, Night, Black, White) is chosen and remembered by ThemeProvider; no screen fixes its own colors.
 const direction = applyLayoutDirection(DEFAULT_LANGUAGE);
 
@@ -18,7 +21,6 @@ const makeStyles = (colors: Readonly<ColorTokens>) => StyleSheet.create({
   content: { padding: layout.screenPadding, paddingTop: space[16], gap: layout.itemGap },
   title: { ...textStyles.heading, color: colors.text, textAlign: "center" },
   text: { ...textStyles.body, color: colors.text, textAlign: "center", writingDirection: writingDirectionFor(DEFAULT_LANGUAGE) },
-  card: { borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, borderRadius: 12, padding: layout.cardPadding },
 });
 
 function Screen() {
@@ -31,14 +33,15 @@ function Screen() {
     <ScrollView style={styles.page} contentContainerStyle={styles.content}>
       <Text style={styles.title}>SIS PHARMA</Text>
       <ThemeSwitcher />
+      <ComponentPreview />
       <Text style={styles.text}>فحص تشفير قاعدة البيانات</Text>
       <Text style={styles.text}>{__DEV__ ? "⚠️ نسخة تطوير: لا تُعتمد النتيجة" : "نسخة إنتاج"}</Text>
-      {fonts === "error" ? <View style={styles.card}><Text style={styles.text}>{MARK.fail} تعذّر تحميل الخط العربي، يُستخدم خط النظام</Text></View> : null}
-      {direction.restartNeeded ? <View style={styles.card}><Text style={styles.text}>{MARK.pending} أعد تشغيل التطبيق مرة واحدة لتفعيل اتجاه RTL</Text></View> : null}
+      {fonts === "error" ? <Card status="danger" elevation="none"><Text style={styles.text}>{MARK.fail} تعذّر تحميل الخط العربي، يُستخدم خط النظام</Text></Card> : null}
+      {direction.restartNeeded ? <Card status="warning" elevation="none"><Text style={styles.text}>{MARK.pending} أعد تشغيل التطبيق مرة واحدة لتفعيل اتجاه RTL</Text></Card> : null}
       {checks === null ? <Text style={styles.text}>جارٍ الفحص…</Text> : checks.map((c) => (
-        <View key={c.label} style={styles.card}>
+        <Card key={c.label}>
           <Text style={styles.text}>{MARK[c.state]} {c.label}</Text>
-        </View>
+        </Card>
       ))}
     </ScrollView>
   );
