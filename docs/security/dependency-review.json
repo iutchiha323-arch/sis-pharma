@@ -1,0 +1,95 @@
+{
+  "policy": {
+    "allowedLicenses": ["MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC"]
+  },
+  "dependencies": [
+    {
+      "ecosystem": "npm",
+      "name": "typescript",
+      "specs": ["^5.6.3", "~6.0.3"],
+      "scope": "dev",
+      "license": "Apache-2.0",
+      "reason": "Type checker for every workspace. Two ranges are in use: ^5.6.3 (root, core, db) and ~6.0.3 (mobile)."
+    },
+    {
+      "ecosystem": "npm",
+      "name": "vitest",
+      "specs": ["^2.1.8"],
+      "scope": "dev",
+      "license": "MIT",
+      "reason": "Test runner for @sis/core."
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@types/react",
+      "specs": ["~19.3.0"],
+      "scope": "dev",
+      "license": "MIT",
+      "reason": "Type definitions for React, used by the mobile app."
+    },
+    {
+      "ecosystem": "npm",
+      "name": "expo",
+      "specs": ["^58.0.0"],
+      "scope": "runtime",
+      "license": "MIT",
+      "reason": "App framework and Android build tooling (stack decision in docs/SPEC.md)."
+    },
+    {
+      "ecosystem": "npm",
+      "name": "expo-crypto",
+      "specs": ["~58.0.9"],
+      "scope": "runtime",
+      "license": "MIT",
+      "reason": "Cryptographically secure random bytes for keys and session tokens (docs/security/SECRETS-INVENTORY.md, section 5)."
+    },
+    {
+      "ecosystem": "npm",
+      "name": "expo-file-system",
+      "specs": ["~58.0.16"],
+      "scope": "runtime",
+      "license": "MIT",
+      "reason": "Locates and reads the local database file (apps/mobile/src/database.ts), including the check that the file is encrypted."
+    },
+    {
+      "ecosystem": "npm",
+      "name": "expo-secure-store",
+      "specs": ["~58.0.3"],
+      "scope": "runtime",
+      "license": "MIT",
+      "reason": "Device secret store for the database key, audit key, checkpoint and session token (docs/security/SECRETS-INVENTORY.md)."
+    },
+    {
+      "ecosystem": "npm",
+      "name": "expo-sqlite",
+      "specs": ["~58.0.18"],
+      "scope": "runtime",
+      "license": "MIT",
+      "reason": "Local SQLite database, built with SQLCipher encryption (useSQLCipher in apps/mobile/app.json)."
+    },
+    {
+      "ecosystem": "npm",
+      "name": "react",
+      "specs": ["19.3.0"],
+      "scope": "runtime",
+      "license": "MIT",
+      "reason": "UI library (stack decision in docs/SPEC.md)."
+    },
+    {
+      "ecosystem": "npm",
+      "name": "react-native",
+      "specs": ["0.88.1"],
+      "scope": "runtime",
+      "license": "MIT",
+      "reason": "Native UI runtime for Android (stack decision in docs/SPEC.md)."
+    },
+    {
+      "ecosystem": "gradle",
+      "name": "com.lambdapioneer.argon2kt:argon2kt",
+      "specs": ["1.6.0"],
+      "scope": "native",
+      "license": "MIT",
+      "reason": "Argon2id password hashing engine, wrapped by apps/mobile/modules/sis-argon2. Decision and checks: docs/security/ARGON2ID-LIBRARY.md (task 2.6.1)."
+    }
+  ]
+}

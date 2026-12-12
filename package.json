@@ -3,11 +3,15 @@
   "private": true,
   "version": "0.0.0",
   "packageManager": "pnpm@9.15.0",
-  "engines": { "node": ">=22" },
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "build": "pnpm -r build",
-    "test": "pnpm -r test",
-    "typecheck": "pnpm -r typecheck"
+    "test": "pnpm -r test && pnpm test:scripts && pnpm check:deps",
+    "typecheck": "pnpm -r typecheck",
+    "test:scripts": "node --test scripts/test/*.test.mjs",
+    "check:deps": "node scripts/deps-review.mjs check"
   },
   "devDependencies": {
     "typescript": "^5.6.3"
