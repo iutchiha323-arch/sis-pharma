@@ -35,4 +35,6 @@ export const layout = Object.freeze({
   touchTargetLarge: 56,
   /** Widest a reading column or form may grow on a large window. */
   maxContentWidth: 960,
+  /** Widest a sign-in or setup form may grow (task 3.5), so it stays a card in the middle of a tablet or a window. */
+  formMaxWidth: 440,
 } as const);

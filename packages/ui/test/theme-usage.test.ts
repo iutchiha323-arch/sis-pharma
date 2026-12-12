@@ -30,10 +30,11 @@ test("no screen keeps a module-level `colors` constant", () => {
   assert.deepEqual(bad, []);
 });
 
-test("the app is wrapped in the theme provider and shows the switcher", () => {
+test("the app is wrapped in the theme provider and the first screens (3.5) show the switcher", () => {
   const app = readFileSync(join(root, "apps/mobile/App.tsx"), "utf8");
   assert.match(app, /<ThemeProvider>/);
-  assert.match(app, /<ThemeSwitcher\s*\/>/);
+  const frame = readFileSync(join(root, "apps/mobile/src/auth/AuthLayout.tsx"), "utf8");
+  assert.match(frame, /<ThemeSwitcher\s*\/>/);
 });
 
 test("the scan detects what it should", () => {

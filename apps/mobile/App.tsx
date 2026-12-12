@@ -1,56 +1,121 @@
-import { useEffect, useState } from "react";
-import { ScrollView, StyleSheet, Text, View } from "react-native";
-import { DEFAULT_LANGUAGE, layout, space, textStyles, writingDirectionFor, type ColorTokens } from "@sis/ui";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { AppState, StyleSheet, Text, View } from "react-native";
+import { AUTH_TEXT, DEFAULT_LANGUAGE, bootGate, layout, sessionEndNotice, space, textStyles, writingDirectionFor, type ColorTokens, type Notice } from "@sis/ui";
+import type { Storage } from "@sis/db";
+import { openAppStorage } from "./src/database";
 import { useAppFonts } from "./src/fonts";
+import { needsFirstOwner } from "./src/owner";
 import { applyLayoutDirection } from "./src/rtl";
+import { getCurrentSession } from "./src/session";
 import { ThemeProvider, useThemedStyles } from "./src/theme";
-import { Card } from "./src/components/Card";
-import { ComponentPreview } from "./src/ComponentPreview";
-import { ThemeSwitcher } from "./src/ThemeSwitcher";
-import { runChecks, type Check } from "./src/verify";
+import { LoginScreen } from "./src/auth/LoginScreen";
+import { NoticeCard } from "./src/auth/Notice";
+import { OwnerSetupScreen } from "./src/auth/OwnerSetupScreen";
+import { Button } from "./src/components/Button";
+import { SignedInScreen } from "./src/SignedInScreen";
 
-// Task 3.1: colors and spacing come from @sis/ui. Task 3.2: font and direction too.
-// Task 3.4: cards and buttons come from src/components (looks in @sis/ui).
+// Task 3.1: colors and spacing come from @sis/ui. Task 3.2: font and direction too. Task 3.4: cards and buttons from src/components.
 // Task 3.3: the mode (Day, Night, Black, White) is chosen and remembered by ThemeProvider; no screen fixes its own colors.
+// Task 3.5: the first visible screen is the owner setup (first run) or the sign-in; a living saved session goes straight in.
 const direction = applyLayoutDirection(DEFAULT_LANGUAGE);
 
-const MARK = { pass: "✅", fail: "❌", pending: "⏳" } as const;
+type Phase =
+  | { readonly name: "loading" }
+  | { readonly name: "failed" }
+  | { readonly name: "setup" }
+  | { readonly name: "login"; readonly notice: Notice | null }
+  | { readonly name: "home"; readonly displayName: string | null };
 
 const makeStyles = (colors: Readonly<ColorTokens>) => StyleSheet.create({
   page: { flex: 1, backgroundColor: colors.background },
-  content: { padding: layout.screenPadding, paddingTop: space[16], gap: layout.itemGap },
-  title: { ...textStyles.heading, color: colors.text, textAlign: "center" },
+  banners: { paddingHorizontal: layout.screenPadding, paddingTop: space[10], gap: layout.itemGap },
+  center: { flex: 1, justifyContent: "center", padding: layout.screenPadding, gap: layout.itemGap },
   text: { ...textStyles.body, color: colors.text, textAlign: "center", writingDirection: writingDirectionFor(DEFAULT_LANGUAGE) },
 });
 
-function Screen() {
+function Root() {
   const fonts = useAppFonts();
   const styles = useThemedStyles(makeStyles);
-  const [checks, setChecks] = useState<Check[] | null>(null);
-  useEffect(() => { void runChecks().then(setChecks); }, []);
+  const [phase, setPhase] = useState<Phase>({ name: "loading" });
+  const [storage, setStorage] = useState<Storage | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const phaseName = useRef(phase.name);
+  phaseName.current = phase.name;
+
+  // Open the database and decide the first screen. A failure here changes nothing on disk: the person can only retry.
+  useEffect(() => {
+    let cancelled = false;
+    let opened: Storage | null = null;
+    setPhase({ name: "loading" });
+    (async () => {
+      try {
+        opened = await openAppStorage();
+        const hasAnyUser = !(await needsFirstOwner(opened));
+        const session = hasAnyUser ? await getCurrentSession(opened) : ({ ok: false, reason: "invalid" } as const);
+        if (cancelled) { await opened.close().catch(() => undefined); return; }
+        setStorage(opened);
+        const gate = bootGate({ hasAnyUser, sessionValid: session.ok });
+        setPhase(gate === "setup" ? { name: "setup" } : gate === "home" ? { name: "home", displayName: null } : { name: "login", notice: session.ok ? null : sessionEndNotice(session.reason) });
+      } catch {
+        if (opened !== null) await opened.close().catch(() => undefined);
+        if (!cancelled) setPhase({ name: "failed" }); // only a fixed message is shown: no key, path or typed text
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [attempt]);
+
+  // Coming back to the app: check the saved session again, so one that ended while away does not stay open.
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state !== "active" || phaseName.current !== "home" || storage === null) return;
+      void getCurrentSession(storage).then((s) => {
+        if (!s.ok) setPhase({ name: "login", notice: sessionEndNotice(s.reason) });
+      }).catch(() => undefined);
+    });
+    return () => sub.remove();
+  }, [storage]);
+
+  const toLogin = useCallback((notice: Notice | null) => setPhase({ name: "login", notice }), []);
+  const banners = (
+    <View style={styles.banners}>
+      {fonts === "error" ? <NoticeCard notice={{ status: "warning", text: "تعذّر تحميل الخط العربي، يُستخدم خط النظام." }} /> : null}
+      {direction.restartNeeded ? <NoticeCard notice={{ status: "info", text: "أعد تشغيل التطبيق مرة واحدة لتفعيل اتجاه RTL." }} /> : null}
+    </View>
+  );
+
   if (fonts === "loading") return <View style={styles.page} />;
+  if (phase.name === "failed") {
+    return (
+      <View style={styles.page}>
+        {banners}
+        <View style={styles.center}>
+          <NoticeCard notice={{ status: "danger", text: AUTH_TEXT.openFailed }} />
+          <Button label={AUTH_TEXT.retry} onPress={() => setAttempt((n) => n + 1)} size="large" fullWidth />
+        </View>
+      </View>
+    );
+  }
+  if (phase.name === "loading" || storage === null) {
+    return <View style={styles.page}>{banners}<View style={styles.center}><Text style={styles.text}>{AUTH_TEXT.loading}</Text></View></View>;
+  }
   return (
-    <ScrollView style={styles.page} contentContainerStyle={styles.content}>
-      <Text style={styles.title}>SIS PHARMA</Text>
-      <ThemeSwitcher />
-      <ComponentPreview />
-      <Text style={styles.text}>فحص تشفير قاعدة البيانات</Text>
-      <Text style={styles.text}>{__DEV__ ? "⚠️ نسخة تطوير: لا تُعتمد النتيجة" : "نسخة إنتاج"}</Text>
-      {fonts === "error" ? <Card status="danger" elevation="none"><Text style={styles.text}>{MARK.fail} تعذّر تحميل الخط العربي، يُستخدم خط النظام</Text></Card> : null}
-      {direction.restartNeeded ? <Card status="warning" elevation="none"><Text style={styles.text}>{MARK.pending} أعد تشغيل التطبيق مرة واحدة لتفعيل اتجاه RTL</Text></Card> : null}
-      {checks === null ? <Text style={styles.text}>جارٍ الفحص…</Text> : checks.map((c) => (
-        <Card key={c.label}>
-          <Text style={styles.text}>{MARK[c.state]} {c.label}</Text>
-        </Card>
-      ))}
-    </ScrollView>
+    <View style={styles.page}>
+      {banners}
+      {phase.name === "setup" ? (
+        <OwnerSetupScreen storage={storage} onSignedIn={(user) => setPhase({ name: "home", displayName: user.displayName })} onGoToLogin={toLogin} />
+      ) : phase.name === "login" ? (
+        <LoginScreen storage={storage} notice={phase.notice} onSignedIn={(user) => setPhase({ name: "home", displayName: user.displayName })} />
+      ) : (
+        <SignedInScreen storage={storage} displayName={phase.displayName} onSignedOut={() => toLogin(null)} />
+      )}
+    </View>
   );
 }
 
 export default function App() {
   return (
     <ThemeProvider>
-      <Screen />
+      <Root />
     </ThemeProvider>
   );
 }

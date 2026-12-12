@@ -108,3 +108,42 @@ export function statusColors(kind: StatusKind, c: Readonly<ColorTokens>): Status
     case "danger": return { background: c.dangerSoft, text: c.onDangerSoft, accent: c.danger };
   }
 }
+
+// ---------------------------------------------------------------- text fields (task 3.5)
+// The first version, made for the sign-in and setup screens. Keyboard and scrolling rules are task 3.8.
+// A field is never told apart by color alone: an error also shows its message in words under the field.
+
+export const FIELD_STATES = ["default", "focused", "error", "disabled"] as const;
+export type FieldState = (typeof FIELD_STATES)[number];
+
+export interface FieldColors {
+  readonly background: string;
+  readonly border: string;
+  readonly text: string;
+  readonly placeholder: string;
+  /** The message under the field (hint or error). */
+  readonly message: string;
+}
+
+export function fieldColors(state: FieldState, c: Readonly<ColorTokens>): FieldColors {
+  switch (state) {
+    case "disabled":
+      return { background: c.surfaceMuted, border: c.border, text: c.textDisabled, placeholder: c.textDisabled, message: c.textMuted };
+    case "error":
+      return { background: c.surface, border: c.danger, text: c.text, placeholder: c.textMuted, message: c.danger };
+    case "focused":
+      return { background: c.surface, border: c.focusRing, text: c.text, placeholder: c.textMuted, message: c.textMuted };
+    case "default":
+      return { background: c.surface, border: c.borderStrong, text: c.text, placeholder: c.textMuted, message: c.textMuted };
+  }
+}
+
+export const FIELD_METRICS = Object.freeze({
+  minHeight: layout.touchTarget,
+  borderRadius: radius.md,
+  borderWidth: 1,
+  focusedBorderWidth: 2,
+  paddingHorizontal: space[4],
+  paddingVertical: space[2],
+  textRole: "body" as TextRole,
+} as const);
