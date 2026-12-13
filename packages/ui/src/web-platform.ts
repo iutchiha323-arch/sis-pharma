@@ -45,6 +45,19 @@ export function capabilitiesOf(platform: AppPlatform | null): Capabilities {
   return platform === null ? NONE : CAPABILITIES[platform];
 }
 
+/** Which kind of Argon2id engine a platform uses (task 3.18.4.3). `native_module`: the Kotlin module (Android). `webassembly`: hash-wasm inside the page (web, and the Windows window). `none`: an unknown system. */
+export type PasswordEngineKind = "native_module" | "webassembly" | "none";
+
+/**
+ * The engine rule. Windows uses the SAME WebAssembly engine as the web (docs/security/ARGON2ID-WINDOWS.md): the password is typed in the page, so
+ * hashing it in Rust would not keep it out of the page. It is NOT `nativePasswordHashing`: that capability stays false for Windows.
+ */
+export function passwordEngineOf(platform: AppPlatform | null): PasswordEngineKind {
+  if (platform === "android") return "native_module";
+  if (platform === "web" || platform === "windows") return "webassembly";
+  return "none";
+}
+
 /** Where the session token may live (task 3.16.3). `memory_only`: gone when the page is reloaded or closed. */
 export type SessionTokenHome = "device_secret_store" | "memory_only" | "none";
 

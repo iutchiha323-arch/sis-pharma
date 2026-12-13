@@ -1,6 +1,6 @@
 # Windows app (task 3.18)
 
-STATUS: 3.18.1, 3.18.2 and 3.18.3 are code complete. NOT built on Windows yet. NOT run on a real PC. Tasks 3.18.4.1 (the TypeScript bridge to the database) and 3.18.4.2 (the secret store for the session token and the audit key; three more Rust commands) are code complete too; no screen uses either yet.
+STATUS: 3.18.1, 3.18.2 and 3.18.3 are code complete. NOT built on Windows yet. NOT run on a real PC. Tasks 3.18.4.1 (the TypeScript bridge to the database) and 3.18.4.2 (the secret store for the session token and the audit key; three more Rust commands) are code complete too; no screen uses either yet. Task 3.18.4.3 (the Argon2id engine of Windows: the web engine `hash-wasm` inside the window, nothing added to Rust) is decided and checked too; no screen uses it on Windows yet.
 Why split: the Windows app needs a Rust database layer, a Windows key store and a bridge to the web code. Each is one task in its own conversation.
 
 | Part | What | State |
@@ -8,7 +8,7 @@ Why split: the Windows app needs a Rust database layer, a Windows key store and 
 | 3.18.1 | Tauri 2 window that shows the web export; the workflow that builds the .exe; the platform "windows" that provides nothing yet; the browser database refuses to open inside it | code complete, not built on Windows |
 | 3.18.2 | Rust commands: open, exec, query, run, close on the SQLCipher database (reusing `cipher-check`) with tests | code complete; Rust tests written, run by the owner in Codespaces; not built on Windows |
 | 3.18.3 | Key storage in Windows Credential Manager (Rust crate to review for license), a key never leaves Rust | code complete; Rust tests written, run by the owner in Codespaces (in-memory store) and on the Windows runner (real Credential Manager); not built on Windows |
-| 3.18.4 | TypeScript `SqlDriver` and secret vault that call the Rust commands; Argon2id engine decision; sign-in on Windows | split in four (3.18.4.1 to 3.18.4.4): 3.18.4.1 and 3.18.4.2 code complete, 3.18.4.3 and 3.18.4.4 not started |
+| 3.18.4 | TypeScript `SqlDriver` and secret vault that call the Rust commands; Argon2id engine decision; sign-in on Windows | split in four (3.18.4.1 to 3.18.4.4): 3.18.4.1, 3.18.4.2 and 3.18.4.3 code complete, 3.18.4.4 not started |
 | 3.18.5 | Real PC check list result, WebView2 on old Windows 10, update of the limits notice | not started |
 
 ## What 3.18.1 contains
@@ -77,6 +77,21 @@ Why split: the Windows app needs a Rust database layer, a Windows key store and 
 - No backup of these secrets. Deleting a credential (another Windows user, a cleaned profile, a reinstall) while `sis-pharma.db` stays: a missing audit key with signed rows is `key_missing` and the app does not open (rule 9); a missing session token is just "signed out". Restoring is stage 9.
 - The strings are not wiped from memory (JavaScript cannot, and Rust copies strings as they move; same decision as 3.18.3).
 - Not decided here: whether the session token should be dropped when the app closes on Windows. This task keeps it, like Android; the database's idle limit (30 minutes) still ends the session. The limits notice line "the session ends when the app is closed" is therefore out of date and is changed in 3.18.4.4.
+
+## What 3.18.4.3 contains
+- Decision: the Windows app uses the SAME Argon2id engine as the web: `hash-wasm` (WebAssembly, MIT) inside the window. No Rust crate, no new Tauri command, no new dependency and no new license. The window shows the web export and Metro picks `apps/mobile/src/argon2.web.ts` there, so the engine is already the one in use; the file only got a comment. Why not Rust, the checks and the limits: `docs/security/ARGON2ID-WINDOWS.md` (written by `node scripts/verify-argon2-windows.mjs --write-doc <date>`).
+- Why: the password is typed in the page and is a JavaScript string there, so hashing it in Rust would not keep it out of the page. A Rust crate would be one more dependency, a sixth command and code that cannot be compiled where this was written. Both engines give the same Argon2id v1.3 text (`$argon2id$v=19$...`), so a later move to Rust would not break a stored hash.
+- Code: `passwordEngineOf(platform)` in `@sis/ui` (`web-platform.ts`): `native_module` for Android, `webassembly` for web and Windows, `none` for an unknown system. The capability `nativePasswordHashing` stays false for Windows (WebAssembly is not native).
+- Checks (run by the script and by `pnpm test`): the installed `hash-wasm` is the version reviewed in 3.16.4 (MIT, no dependencies, no install scripts); its two entry files contain no `eval`, no `Function` constructor, no worker and no network call; the real library gives the Argon2 reference vector in a Node process started with `--disallow-code-generation-from-strings` (it cannot call `eval` or `new Function`, like the window under its policy, but it can run WebAssembly); the window's policy has `script-src 'self' 'wasm-unsafe-eval'` and nothing wider; no Rust or Cargo file of the Windows app mentions Argon2 or a password, and the Tauri commands are still the eight of 3.18.2 and 3.18.4.2.
+- Tests: `packages/ui/test/password-engine.test.ts` and `scripts/test/windows-argon2.test.mjs`.
+- NOT done here: sign-in on Windows, `openAppStorage` and the vault choice (3.18.4.4), and any run in a real window (3.18.5).
+
+## Not verified in 3.18.4.3 (said plainly)
+- Nothing ran inside WebView2 or on a real PC. The no-eval run is Node, not the window: it shows the library does not need `eval`, not that WebView2 accepts the embedded WebAssembly module under this policy. 3.18.5 must finish one owner setup or one sign-in on the real PC to prove it.
+- Speed: only measured in Node. The engine runs on the main thread, so the window may freeze for a moment while a password is checked. 3.18.5 must record how long on the real PC. If it is too long, a Web Worker or a Rust command is a later task decided with that number.
+- The password string is not wiped from memory (JavaScript cannot), as on the web and Android.
+- That the library has no vulnerability: `pnpm audit` (`docs/security/DEPENDENCIES.md`) is repeated before release (12.4).
+- `docs/security/ARGON2ID-WINDOWS.md` is regenerated by the script with the numbers of the machine that runs it.
 
 ## Not verified in 3.18.3 (said plainly)
 - No Rust compiler was available in the session that wrote 3.18.3: the Rust code and its tests were written and read carefully but NOT compiled there. The owner's run of `cargo test` in Codespaces (Linux) is the first compile of the `keystore` crate without the Windows part. Report the first compile error if there is one.
