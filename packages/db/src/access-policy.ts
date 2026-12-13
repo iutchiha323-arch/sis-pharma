@@ -130,8 +130,11 @@ export const ACCESS_POLICY: ReadonlyMap<string, TablePolicy> = new Map<string, T
   }],
   ["purchase_request_items", { read: ["purchases.view"], write: ["purchases.create"] }],
   ["purchase_orders", {
-    read: ["purchases.view"], write: { insert: ["purchases.create"], update: ["purchases.create", "purchases.void"] },
-    guards: [{ column: "status", when: (v) => v === "cancelled", permission: "purchases.void" }],
+    read: ["purchases.view"], write: { insert: ["purchases.create"], update: ["purchases.create", "purchases.void", "purchases.receive"] },
+    guards: [
+      { column: "status", when: (v) => v === "cancelled", permission: "purchases.void" },
+      { column: "status", when: (v) => v === "received" || v === "partially_received", permission: "purchases.receive" },
+    ],
   }],
   ["purchase_order_items", { read: ["purchases.view"], write: ["purchases.create"] }],
 ]);

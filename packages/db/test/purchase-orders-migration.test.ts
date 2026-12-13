@@ -100,7 +100,7 @@ test("upgrading from version 5 keeps existing data and adds only the new tables"
   const s = seed(raw);
   s.add("purchases", { invoice_no: "INV-1", business_date: "2026-12-01", supplier_id: s.supplier });
   const before = ["pharmacies", "users", "suppliers", "products", "purchases"].map((t) => count(raw, t));
-  assert.deepEqual(await migrate(db, migrations), [6]);
+  assert.deepEqual(await migrate(db, migrations.slice(0, 6)), [6]);
   assert.deepEqual(["pharmacies", "users", "suppliers", "products", "purchases"].map((t) => count(raw, t)), before);
   for (const t of NEW_TABLES) assert.equal(count(raw, t), 0, t);
   assert.equal(raw.prepare("PRAGMA foreign_key_check").all().length, 0);
@@ -223,18 +223,20 @@ test("records of one pharmacy cannot point to a supplier, product, request or re
 });
 
 test("rollback is refused while any request or order exists, and works when the tables are empty", async () => {
-  const { raw, db, s } = await fresh();
+  const { raw, db } = open();
+  await migrate(db, migrations.slice(0, 6));
+  const s = seed(raw);
   s.request();
-  await assert.rejects(rollbackTo(db, migrations, 5));
-  assert.equal(await currentVersion(db, migrations), migrations.length);
+  await assert.rejects(rollbackTo(db, migrations.slice(0, 6), 5));
+  assert.equal(await currentVersion(db, migrations.slice(0, 6)), 6);
   assert.equal(count(raw, "purchase_requests"), 1);
 
   const empty = open();
-  await migrate(empty.db, migrations);
-  await rollbackTo(empty.db, migrations, 5);
+  await migrate(empty.db, migrations.slice(0, 6));
+  await rollbackTo(empty.db, migrations.slice(0, 6), 5);
   assert.equal(await currentVersion(empty.db, migrations), 5);
   for (const t of NEW_TABLES) assert.equal(names(empty.raw, "table", t).length, 0, t);
-  assert.deepEqual(await migrate(empty.db, migrations), [6]); // and it can be applied again
+  assert.deepEqual(await migrate(empty.db, migrations.slice(0, 6)), [6]); // and it can be applied again
 });
 
 test("4.16.2: the four tables are read with purchases.view and written with purchases.create", () => {

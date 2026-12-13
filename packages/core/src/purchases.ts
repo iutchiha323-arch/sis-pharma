@@ -74,7 +74,7 @@ export type PurchaseErrorCode =
   | "duplicate_line" | "quantity_invalid" | "price_invalid" | "discount_invalid" | "tax_invalid" | "amount_too_large"
   | "batch_no_invalid" | "expiry_invalid" | "expiry_in_past" | "product_not_found" | "product_inactive" | "unit_not_found" | "unit_inactive"
   | "batch_no_other_date" | "batch_inactive" | "invoice_taken" | "not_found" | "not_draft" | "reason_required" | "filter_invalid"
-  | "conflict" | "forbidden" | "failed";
+  | "conflict" | "forbidden" | "failed" | "order_not_found" | "order_not_open" | "order_has_draft" | "order_lines_invalid" | "order_supplier";
 
 export class PurchaseError extends Error {
   readonly code: PurchaseErrorCode;
@@ -120,6 +120,8 @@ export interface NewPurchase {
   /** A discount on the whole invoice (an amount), on top of the line discounts. Left out: 0. */
   invoiceDiscount?: number | undefined;
   lines: readonly PurchaseLineInput[];
+  /** The approved purchase order this invoice comes from (4.16.4). Fixed once written. */
+  orderId?: string | undefined;
 }
 export interface PurchaseChanges {
   supplierId?: string | undefined;
@@ -397,13 +399,21 @@ export async function createPurchaseDraft(store: PurchaseStore, scope: Scope, in
   computePurchaseTotals(lines, invoiceDiscount); // a bad amount is refused before the database is opened
   return write(store, scope, { action: "purchase.create", entityType: "purchase" }, async (tx) => {
     tx.require(PURCHASE_CREATE_PERMISSION);
+    const orderId = input.orderId;
+    if (orderId !== undefined) {
+      const order = await tx.get("purchase_orders", orderId);
+      if (order === undefined) throw fail("order_not_found");
+      if (order["status"] !== "approved") throw fail("order_not_open");
+      if (order["supplier_id"] !== supplierId) throw fail("order_supplier");
+      if ((await everything(tx, "purchases", { order_id: orderId, status: "draft" })).length > 0) throw fail("order_has_draft");
+    }
     await activeSupplier(tx, supplierId);
     if (await invoiceTaken(tx, supplierId, invoiceNo, null)) throw fail("invoice_taken");
     const resolved = await resolveLines(tx, lines, invoiceDiscount);
     const { totals } = resolved;
     const purchaseId = await tx.insert("purchases", {
       invoice_no: invoiceNo, business_date: businessDate, supplier_id: supplierId, subtotal: totals.subtotal, discount: totals.discount,
-      tax: totals.tax, total: totals.total, status: "draft",
+      tax: totals.tax, total: totals.total, status: "draft", ...(orderId === undefined ? {} : { order_id: orderId }),
     });
     for (const line of resolved.lines) await tx.insert("purchase_items", itemRow(purchaseId, line));
     await tx.audit({
@@ -447,6 +457,7 @@ export async function updatePurchaseDraft(
     const keptInvoiceDiscount = whole(current["discount"]) - oldLineDiscounts;
     const extra = invoiceDiscount ?? keptInvoiceDiscount;
 
+    if (current["order_id"] && supplierId !== undefined && supplierId !== current["supplier_id"]) throw fail("order_supplier");
     const nextSupplier = supplierId ?? text(current["supplier_id"]);
     const nextNo = invoiceNo ?? text(current["invoice_no"]);
     if (supplierId !== undefined && supplierId !== text(current["supplier_id"])) await activeSupplier(tx, supplierId);
@@ -643,4 +654,40 @@ export async function getPurchase(store: PurchaseStore, scope: Scope, purchaseId
     const lineDiscounts = lines.reduce((sum, l) => sum + l.discount, 0);
     return { ...summaryOf(row, supplier === undefined ? "" : text(supplier["name"]), lines.length), invoiceDiscount: whole(row["discount"]) - lineDiscounts, lines };
   });
+}
+
+// ---- 4.16.4: a draft invoice that inherits the lines of an approved purchase order.
+export interface PurchaseFromOrder {
+  invoiceNo: string;
+  businessDate?: string | undefined;
+  /** The batch of EVERY order line, read from the delivered packs. */
+  batches: readonly { orderItemId: string; batchNo: string; expiryDate: string }[];
+}
+
+export async function createPurchaseDraftFromOrder(
+  store: PurchaseStore, scope: Scope, orderId: string, input: PurchaseFromOrder, options: { today?: string } = {},
+): Promise<{ purchaseId: string; total: number }> {
+  const id = cleanId(orderId, "order_not_found");
+  // An approved order is frozen by the database, so reading it here is safe; its status is checked again inside the transaction.
+  const { order, items } = await readOnly(store, scope, async (r) => {
+    const found = await r.get("purchase_orders", id);
+    if (found === undefined) throw fail("order_not_found");
+    if (found["status"] !== "approved") throw fail("order_not_open");
+    return { order: found, items: await everything(r, "purchase_order_items", { purchase_order_id: id }) };
+  });
+  const batches = new Map(input.batches.map((b) => [b.orderItemId, b]));
+  if (batches.size !== input.batches.length || batches.size !== items.length) throw fail("order_lines_invalid");
+  const lines = items.map((item): PurchaseLineInput => {
+    const batch = batches.get(text(item["id"]));
+    if (batch === undefined) throw fail("order_lines_invalid");
+    return {
+      productId: text(item["product_id"]), unitId: orNull(item["product_unit_id"]), unitQuantity: whole(item["unit_quantity"]),
+      unitPrice: whole(item["unit_price"]), discount: whole(item["discount"]), tax: whole(item["tax"]),
+      batchNo: batch.batchNo, expiryDate: batch.expiryDate,
+    };
+  });
+  const invoiceDiscount = whole(order["discount"]) - lines.reduce((sum, l) => sum + (l.discount ?? 0), 0);
+  return createPurchaseDraft(store, scope, {
+    supplierId: text(order["supplier_id"]), invoiceNo: input.invoiceNo, businessDate: input.businessDate, invoiceDiscount, lines, orderId: id,
+  }, options);
 }

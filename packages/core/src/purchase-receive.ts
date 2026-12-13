@@ -49,7 +49,7 @@ export const RECEIVE_REFERENCE_TYPE = "purchase";
 export type PurchaseReceiveErrorCode =
   | "purchase_invalid" | "location_invalid" | "purchase_not_found" | "not_draft" | "no_lines" | "product_not_found" | "product_inactive"
   | "batch_not_found" | "batch_mismatch" | "batch_inactive" | "batch_expired" | "location_not_found" | "location_inactive" | "quantity_invalid"
-  | "conflict" | "forbidden" | "failed";
+  | "conflict" | "forbidden" | "failed" | "order_not_open" | "order_mismatch";
 
 export class PurchaseReceiveError extends Error {
   readonly code: PurchaseReceiveErrorCode;
@@ -138,6 +138,19 @@ export async function receivePurchase(
           if (place["status"] !== "active") throw fail("location_inactive");
         }
 
+        // 4.16.4: an invoice of an order must bring in exactly what was ordered (a part of it is 4.17).
+        const orderId = purchase["order_id"] ? text(purchase["order_id"]) : null;
+        if (orderId !== null) {
+          if ((await tx.get("purchase_orders", orderId))?.["status"] !== "approved") throw fail("order_not_open");
+          const ordered = await tx.list("purchase_order_items", { where: { purchase_order_id: orderId }, limit: PAGE });
+          const sum = (rows: readonly Row[]) => {
+            const units = new Map<string, number>();
+            for (const r of rows) units.set(text(r["product_id"]), (units.get(text(r["product_id"])) ?? 0) + whole(r["quantity"]));
+            return JSON.stringify([...units].sort(([a], [b]) => a.localeCompare(b)));
+          };
+          if (sum(ordered) !== sum(lines)) throw fail("order_mismatch");
+        }
+
         // pass 2: the invoice first (a stale copy stops here), then one movement per line
         await tx.update("purchases", purchaseId, { status: "completed" }, version);
         const received: ReceivedLine[] = [];
@@ -148,6 +161,10 @@ export async function receivePurchase(
             referenceType: RECEIVE_REFERENCE_TYPE, referenceId: purchaseId,
           }, { today });
           received.push({ itemId: text(line["id"]), productId: text(line["product_id"]), batchId: text(line["batch_id"]), movementId: moved.movementId, quantity, quantityAfter: moved.quantityAfter });
+        }
+        if (orderId !== null) {
+          await tx.update("purchase_orders", orderId, { status: "received" });
+          await tx.audit({ action: "purchase_order.receive", entityType: "purchase_order", entityId: orderId, metadata: { purchase: purchaseId } });
         }
         const units = received.reduce((sum, l) => sum + l.quantity, 0);
         await tx.audit({ action: "purchase.receive", entityType: "purchase", entityId: purchaseId, metadata: { lines: String(received.length), units: String(units) } });

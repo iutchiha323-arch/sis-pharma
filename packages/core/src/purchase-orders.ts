@@ -15,7 +15,7 @@ export type PurchaseOrderErrorCode =
   | "number_invalid" | "number_taken" | "date_invalid" | "date_future" | "expected_date_invalid" | "note_invalid"
   | "supplier_not_found" | "supplier_inactive" | "lines_invalid" | "line_invalid" | "duplicate_line" | "quantity_invalid"
   | "price_invalid" | "discount_invalid" | "tax_invalid" | "amount_too_large" | "product_not_found" | "product_inactive"
-  | "unit_not_found" | "unit_inactive" | "not_found" | "not_draft" | "conflict" | "forbidden" | "filter_invalid" | "failed" | "not_approved" | "status_invalid" | "reason_required";
+  | "unit_not_found" | "unit_inactive" | "not_found" | "not_draft" | "conflict" | "forbidden" | "filter_invalid" | "failed" | "not_approved" | "status_invalid" | "reason_required" | "has_invoice";
 
 export class PurchaseOrderError extends Error {
   readonly code: PurchaseOrderErrorCode;
@@ -289,6 +289,7 @@ async function move(
         if ((await tx.get("products", String(line["product_id"])))?.["status"] !== "active") throw fail("product_inactive");
       }
     } else if (status !== "draft" && status !== "approved") throw fail("status_invalid");
+    else if (kind === "order" && (await all(tx, "purchases", { order_id: docId })).some((p) => p["status"] !== "void")) throw fail("has_invoice");
     const patch: Row = step === "approve"
       ? { status: "approved", approved_at: Date.now(), approved_by: scope.userId }
       : { status: "cancelled", cancel_reason: why };
