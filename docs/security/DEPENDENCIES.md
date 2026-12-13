@@ -27,6 +27,7 @@ Allowed licenses: MIT, Apache-2.0, BSD-2-Clause, BSD-3-Clause, ISC, MIT AND OFL-
 | `expo-font` | runtime (apps/mobile) | `~58.0.12` | 58.0.12 | MIT | Loads the Arabic font files at start-up (task 3.2). |
 | `expo-secure-store` | runtime (apps/mobile) | `~58.0.3` | 58.0.3 | MIT | Device secret store for the database key, audit key, checkpoint and session token (docs/security/SECRETS-INVENTORY.md). |
 | `expo-sqlite` | runtime (apps/mobile) | `~58.0.18` | 58.0.18 | MIT | Local SQLite database, built with SQLCipher encryption (useSQLCipher in apps/mobile/app.json). |
+| `hash-wasm` | runtime (apps/mobile, packages/core) | `^4.13.0` | 4.13.0 | MIT | Argon2id (WebAssembly) password hashing engine for the web version, used only by apps/mobile/src/argon2.web.ts; also a dev dependency of @sis/core for the real-vector test. Review: docs/security/ARGON2ID-WEB-LIBRARY.md (task 3.16.4). |
 | `react` | runtime (apps/mobile) | `19.3.0` | 19.3.0 | MIT | UI library (stack decision in docs/SPEC.md). |
 | `react-dom` | runtime (apps/mobile) | `19.3.0` | 19.3.0 | MIT | Renders React in the browser for the web version (task 3.16.2). Same version as react. |
 | `react-native` | runtime (apps/mobile) | `0.88.1` | 0.88.1 | MIT | Native UI runtime for Android (stack decision in docs/SPEC.md). |

@@ -1,12 +1,22 @@
 {
   "policy": {
-    "allowedLicenses": ["MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "MIT AND OFL-1.1"]
+    "allowedLicenses": [
+      "MIT",
+      "Apache-2.0",
+      "BSD-2-Clause",
+      "BSD-3-Clause",
+      "ISC",
+      "MIT AND OFL-1.1"
+    ]
   },
   "dependencies": [
     {
       "ecosystem": "npm",
       "name": "typescript",
-      "specs": ["^5.6.3", "~6.0.3"],
+      "specs": [
+        "^5.6.3",
+        "~6.0.3"
+      ],
       "scope": "dev",
       "license": "Apache-2.0",
       "reason": "Type checker for every workspace. Two ranges are in use: ^5.6.3 (root, core, db, ui) and ~6.0.3 (mobile)."
@@ -14,7 +24,9 @@
     {
       "ecosystem": "npm",
       "name": "vitest",
-      "specs": ["^2.1.8"],
+      "specs": [
+        "^2.1.8"
+      ],
       "scope": "dev",
       "license": "MIT",
       "reason": "Test runner for @sis/core."
@@ -22,7 +34,9 @@
     {
       "ecosystem": "npm",
       "name": "@types/react",
-      "specs": ["~19.3.0"],
+      "specs": [
+        "~19.3.0"
+      ],
       "scope": "dev",
       "license": "MIT",
       "reason": "Type definitions for React, used by the mobile app."
@@ -30,7 +44,9 @@
     {
       "ecosystem": "npm",
       "name": "expo",
-      "specs": ["^58.0.0"],
+      "specs": [
+        "^58.0.0"
+      ],
       "scope": "runtime",
       "license": "MIT",
       "reason": "App framework and Android build tooling (stack decision in docs/SPEC.md)."
@@ -38,7 +54,9 @@
     {
       "ecosystem": "npm",
       "name": "expo-font",
-      "specs": ["~58.0.12"],
+      "specs": [
+        "~58.0.12"
+      ],
       "scope": "runtime",
       "license": "MIT",
       "reason": "Loads the Arabic font files at start-up (task 3.2)."
@@ -46,7 +64,9 @@
     {
       "ecosystem": "npm",
       "name": "@expo-google-fonts/cairo",
-      "specs": ["^0.4.2"],
+      "specs": [
+        "^0.4.2"
+      ],
       "scope": "runtime",
       "license": "MIT AND OFL-1.1",
       "reason": "The Cairo font files (task 3.2). Package license MIT; the fonts are SIL Open Font License 1.1, free to embed and redistribute with the app."
@@ -54,7 +74,9 @@
     {
       "ecosystem": "npm",
       "name": "expo-crypto",
-      "specs": ["~58.0.9"],
+      "specs": [
+        "~58.0.9"
+      ],
       "scope": "runtime",
       "license": "MIT",
       "reason": "Cryptographically secure random bytes for keys and session tokens (docs/security/SECRETS-INVENTORY.md, section 5)."
@@ -62,7 +84,9 @@
     {
       "ecosystem": "npm",
       "name": "expo-file-system",
-      "specs": ["~58.0.16"],
+      "specs": [
+        "~58.0.16"
+      ],
       "scope": "runtime",
       "license": "MIT",
       "reason": "Locates and reads the local database file (apps/mobile/src/database.ts), including the check that the file is encrypted."
@@ -70,7 +94,9 @@
     {
       "ecosystem": "npm",
       "name": "expo-secure-store",
-      "specs": ["~58.0.3"],
+      "specs": [
+        "~58.0.3"
+      ],
       "scope": "runtime",
       "license": "MIT",
       "reason": "Device secret store for the database key, audit key, checkpoint and session token (docs/security/SECRETS-INVENTORY.md)."
@@ -78,7 +104,9 @@
     {
       "ecosystem": "npm",
       "name": "expo-sqlite",
-      "specs": ["~58.0.18"],
+      "specs": [
+        "~58.0.18"
+      ],
       "scope": "runtime",
       "license": "MIT",
       "reason": "Local SQLite database, built with SQLCipher encryption (useSQLCipher in apps/mobile/app.json)."
@@ -86,7 +114,9 @@
     {
       "ecosystem": "npm",
       "name": "react",
-      "specs": ["19.3.0"],
+      "specs": [
+        "19.3.0"
+      ],
       "scope": "runtime",
       "license": "MIT",
       "reason": "UI library (stack decision in docs/SPEC.md)."
@@ -94,7 +124,9 @@
     {
       "ecosystem": "npm",
       "name": "react-native",
-      "specs": ["0.88.1"],
+      "specs": [
+        "0.88.1"
+      ],
       "scope": "runtime",
       "license": "MIT",
       "reason": "Native UI runtime for Android (stack decision in docs/SPEC.md)."
@@ -102,7 +134,9 @@
     {
       "ecosystem": "gradle",
       "name": "com.lambdapioneer.argon2kt:argon2kt",
-      "specs": ["1.6.0"],
+      "specs": [
+        "1.6.0"
+      ],
       "scope": "native",
       "license": "MIT",
       "reason": "Argon2id password hashing engine, wrapped by apps/mobile/modules/sis-argon2. Decision and checks: docs/security/ARGON2ID-LIBRARY.md (task 2.6.1)."
@@ -110,7 +144,9 @@
     {
       "ecosystem": "npm",
       "name": "react-native-web",
-      "specs": ["^0.21.4"],
+      "specs": [
+        "^0.21.4"
+      ],
       "scope": "runtime",
       "license": "MIT",
       "reason": "Runs the React Native screens in a browser for the web version (task 3.16.2). The web keeps no encryption guarantee: see packages/ui/src/web-platform.ts."
@@ -118,7 +154,9 @@
     {
       "ecosystem": "npm",
       "name": "react-dom",
-      "specs": ["19.3.0"],
+      "specs": [
+        "19.3.0"
+      ],
       "scope": "runtime",
       "license": "MIT",
       "reason": "Renders React in the browser for the web version (task 3.16.2). Same version as react."
@@ -126,10 +164,22 @@
     {
       "ecosystem": "npm",
       "name": "@expo/metro-runtime",
-      "specs": ["~58.0.19"],
+      "specs": [
+        "~58.0.19"
+      ],
       "scope": "runtime",
       "license": "MIT",
       "reason": "Metro runtime that Expo web builds need in order to start (task 3.16.2)."
+    },
+    {
+      "ecosystem": "npm",
+      "name": "hash-wasm",
+      "specs": [
+        "^4.13.0"
+      ],
+      "scope": "runtime",
+      "license": "MIT",
+      "reason": "Argon2id (WebAssembly) password hashing engine for the web version, used only by apps/mobile/src/argon2.web.ts; also a dev dependency of @sis/core for the real-vector test. Review: docs/security/ARGON2ID-WEB-LIBRARY.md (task 3.16.4)."
     }
   ]
 }

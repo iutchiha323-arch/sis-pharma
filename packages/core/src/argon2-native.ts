@@ -29,8 +29,8 @@ export function fromHex(text: string): Uint8Array {
 const inRange = (value: number, min: number, max: number): boolean =>
   Number.isInteger(value) && value >= min && value <= max;
 
-/** Same limits as the native side. Messages never contain the password, salt or hash. */
-function assertInput(password: Uint8Array, salt: Uint8Array, memoryKiB: number, iterations: number, parallelism: number, hashLength: number): void {
+/** The limits of every Argon2id engine (native and web): same on both.  Messages never contain the password, salt or hash. */
+export function assertArgon2Input(password: Uint8Array, salt: Uint8Array, memoryKiB: number, iterations: number, parallelism: number, hashLength: number): void {
   const ok =
     inRange(password.length, 1, 512) &&
     inRange(salt.length, 8, 64) &&
@@ -45,7 +45,7 @@ export function createNativeEngine(native: NativeArgon2): Argon2idEngine {
   return {
     async hash(password, salt, params, hashLength) {
       const { memoryKiB, iterations, parallelism } = params;
-      assertInput(password, salt, memoryKiB, iterations, parallelism, hashLength);
+      assertArgon2Input(password, salt, memoryKiB, iterations, parallelism, hashLength);
       const out = await native.hashHex(toHex(password), toHex(salt), memoryKiB, iterations, parallelism, hashLength);
       if (typeof out !== "string" || out.length !== hashLength * 2) throw new Error("argon2_bad_output");
       return fromHex(out);

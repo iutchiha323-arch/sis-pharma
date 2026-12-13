@@ -1,4 +1,5 @@
 export * from "./argon2-native.ts";
+export * from "./argon2-web.ts";
 export * from "./config.ts";
 export * from "./fefo.ts";
 export * from "./logger.ts";
