@@ -1,4 +1,4 @@
-// Task 4.1.3. The words of the add-user form, Arabic and English, and which field each error belongs to. Pure.
+// Tasks 4.1.3 and 4.2. The words of the add and edit user forms, Arabic and English, and which field each error belongs to. Pure.
 import type { AppLanguage } from "./rtl.ts";
 
 const AR = {
@@ -11,6 +11,10 @@ const AR = {
   confirm: "تأكيد كلمة المرور",
   role: "اختر الدور",
   added: "تمت إضافة المستخدم.",
+  edit: "تعديل المستخدم",
+  saveChanges: "حفظ التعديلات",
+  updated: "تم حفظ التعديلات.",
+  sellerCode: "رقم البائع",
   errors: {
     username_invalid: "اسم الدخول: من 3 إلى 50 حرفاً أو رقماً أو نقطة أو شرطة، دون مسافات.",
     username_taken: "اسم الدخول مستخدم من قبل.",
@@ -22,6 +26,10 @@ const AR = {
     password_mismatch: "كلمتا المرور غير متطابقتين.",
     role_invalid: "اختر دوراً للمستخدم.",
     forbidden: "ليست لديك صلاحية إضافة مستخدم.",
+    not_found: "المستخدم غير موجود.",
+    owner_locked: "حساب المالك لا يعدّله إلا صاحبه، ودوره لا يتغيّر.",
+    update_forbidden: "ليست لديك صلاحية تعديل المستخدم.",
+    update_failed: "تعذّر حفظ التعديلات، ولم يتغيّر شيء.",
     failed: "تعذّرت إضافة المستخدم، ولم يُحفظ شيء.",
   } as Record<string, string>,
 };
@@ -36,6 +44,10 @@ const EN: typeof AR = {
   confirm: "Confirm password",
   role: "Choose a role",
   added: "The user was added.",
+  edit: "Edit user",
+  saveChanges: "Save changes",
+  updated: "The changes were saved.",
+  sellerCode: "Seller ID",
   errors: {
     username_invalid: "Sign-in name: 3 to 50 letters, digits, dots, dashes or underscores, no spaces.",
     username_taken: "This sign-in name is already used.",
@@ -47,6 +59,10 @@ const EN: typeof AR = {
     password_mismatch: "The two passwords do not match.",
     role_invalid: "Choose a role for the user.",
     forbidden: "You are not allowed to add a user.",
+    not_found: "The user was not found.",
+    owner_locked: "Only the owner can edit the owner account, and its role cannot change.",
+    update_forbidden: "You are not allowed to edit this user.",
+    update_failed: "The changes could not be saved. Nothing was changed.",
     failed: "The user could not be added. Nothing was saved.",
   },
 };

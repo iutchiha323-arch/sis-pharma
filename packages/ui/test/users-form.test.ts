@@ -8,6 +8,7 @@ const read = (p: string) => readFileSync(new URL(`../../../apps/mobile/src/${p}`
 const CODES = [
   "username_invalid", "username_taken", "display_name_invalid", "password_too_short", "password_too_long", "password_invalid",
   "password_same_as_username", "password_mismatch", "role_invalid", "forbidden", "failed",
+  "not_found", "owner_locked", "update_forbidden", "update_failed",
 ];
 
 test("every error has words in both languages", () => {
@@ -31,4 +32,12 @@ test("the form hides passwords, blocks a double save, and the screen scrolls abo
   assert.doesNotMatch(form.replace(/\/\/.*$/gm, ""), /[\u0621-\u064A]/);
   assert.match(read("UsersSection.tsx"), /has\("users\.create"\) && granted\.has\("users\.assign_roles"\)/);
   assert.match(read("SignedInScreen.tsx"), /<FormScroll /);
+});
+
+test("the edit form saves through the core, blocks a double save, and holds no Arabic of its own", () => {
+  const form = read("EditUserForm.tsx");
+  assert.match(form, /if \(busy\) return;/);
+  assert.match(form, /updateUser\(/);
+  assert.doesNotMatch(form, /\bconsole\./);
+  assert.doesNotMatch(form.replace(/\/\/.*$/gm, ""), /[\u0621-\u064A]/);
 });

@@ -5,7 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import { openStorage, type SqlDriver } from "../src/index.ts";
 import { createHmacSigner } from "../../core/src/hmac.ts";
 import { DEFAULT_ACCESS_CATALOG } from "../../core/src/permissions.ts";
-import { ASSIGNABLE_ROLES, createUser, listUsers } from "../../core/src/user-management.ts";
+import { ASSIGNABLE_ROLES, createUser, listUsers, sellerCodeOf, updateUser } from "../../core/src/user-management.ts";
 
 const HASH = "$argon2id$v=19$m=19456,t=2,p=1$AQEBAQEBAQEBAQEBAQEBAQ$AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI";
 const code = (expected: string) => (e: unknown) => (e as { code?: string }).code === expected;
@@ -76,4 +76,42 @@ test("a cashier cannot add or list users, and no password is hashed for them", a
   await assert.rejects(listUsers(store, cashier), code("forbidden"));
   assert.equal(hashes(), before);
   assert.equal(count("users"), 2);
+});
+
+// Task 4.2
+const edit = { username: "sami2", displayName: "سامي الجديد", role: "pharmacist" };
+
+test("the owner edits names and role; the id and seller code stay, and one signed event is written", async () => {
+  const { deps, store, owner, db, count, pharmacyId } = await setup();
+  const { userId } = await createUser(deps, owner, input);
+  assert.deepEqual(await updateUser(deps, owner, userId, edit), { changed: true });
+  assert.deepEqual((await listUsers(store, owner)).find((u) => u.id === userId),
+    { id: userId, username: "sami2", displayName: "سامي الجديد", status: "active", roles: ["pharmacist"] });
+  assert.equal(count("user_roles"), 2);
+  assert.match(sellerCodeOf(userId), /^S-[0-9A-F]{8}$/);
+  assert.deepEqual(await updateUser(deps, owner, userId, edit), { changed: false });
+  const events = db.prepare("SELECT metadata FROM audit_events WHERE action = 'user.update' AND outcome = 'success'").all() as { metadata: string }[];
+  assert.equal(events.length, 1);
+  assert.equal((JSON.parse(events[0]!.metadata) as { previousRole: string }).previousRole, "cashier");
+  assert.deepEqual((await store.verifyAuditChain({ pharmacyId, system: true })).issues, []);
+});
+
+test("a refused edit changes nothing", async () => {
+  const { deps, store, owner, pharmacyId } = await setup();
+  const { userId } = await createUser(deps, owner, input);
+  const before = await listUsers(store, owner);
+  await assert.rejects(updateUser(deps, owner, userId, { ...edit, username: "OWNER" }), code("username_taken"));
+  await assert.rejects(updateUser(deps, owner, userId, { ...edit, role: "owner" }), code("role_invalid"));
+  await assert.rejects(updateUser(deps, owner, userId, { ...edit, displayName: " " }), code("display_name_invalid"));
+  await assert.rejects(updateUser(deps, owner, "missing", edit), code("not_found"));
+  await assert.rejects(updateUser(deps, { pharmacyId, userId }, userId, edit), code("forbidden"));
+  assert.deepEqual(await listUsers(store, owner), before);
+});
+
+test("the owner edits their own name, but the owner role never changes", async () => {
+  const { deps, store, owner } = await setup();
+  const self = { username: "owner", displayName: "Boss" };
+  await assert.rejects(updateUser(deps, owner, owner.userId, { ...self, role: "cashier" }), code("owner_locked"));
+  await updateUser(deps, owner, owner.userId, self);
+  assert.deepEqual((await listUsers(store, owner))[0]?.roles, ["owner"]);
 });
