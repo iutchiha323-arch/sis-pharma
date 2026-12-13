@@ -9,6 +9,7 @@ import { DEFAULT_LANGUAGE, layout, radius, space, textStyles, writingDirectionFo
 import { Card, CardText } from "../components/Card";
 import { FormScroll } from "../components/FormScroll";
 import { ThemeSwitcher } from "../ThemeSwitcher";
+import { WebLimitNotice } from "./WebLimitNotice";
 import { useThemedStyles } from "../theme";
 
 const direction = writingDirectionFor(DEFAULT_LANGUAGE);
@@ -40,6 +41,7 @@ export function AuthLayout({ title, intro, children }: { readonly title: string;
           <Text style={styles.name}>{text.brand}</Text>
           <Text style={styles.tagline}>{text.tagline}</Text>
         </View>
+        <WebLimitNotice />
         <Card elevation="medium">
           <CardText role="title">{title}</CardText>
           <CardText muted>{intro}</CardText>

@@ -3,7 +3,8 @@
 // card: a soft tint with a solid bar at the start edge; the message itself must still say what it is in words (3.9, 3.10).
 // With `onPress` it is one tappable area of at least 48 high.
 import { createContext, useContext, type ReactNode } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Text, View } from "react-native";
+import { FocusPressable } from "./FocusPressable";
 import { CARD_METRICS, DEFAULT_LANGUAGE, cardColors, elevationFor, layout, statusColors, textStyles, writingDirectionFor, type CardVariant, type ElevationLevel, type StatusKind, type TextRole } from "@sis/ui";
 import { useTheme } from "../theme";
 
@@ -39,14 +40,14 @@ export function Card({ children, variant = "default", status, elevation = "low",
     return <InkContext.Provider value={l.ink}><View style={[shape, l.style]}>{children}</View></InkContext.Provider>;
   }
   return (
-    <Pressable
+    <FocusPressable
       accessibilityRole="button"
       {...(accessibilityLabel === undefined ? {} : { accessibilityLabel })}
       onPress={onPress}
       style={({ pressed }) => [shape, { minHeight: layout.touchTarget }, look(pressed).style]}
     >
       {({ pressed }) => <InkContext.Provider value={look(pressed).ink}>{children}</InkContext.Provider>}
-    </Pressable>
+    </FocusPressable>
   );
 }
 

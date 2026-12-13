@@ -2,7 +2,8 @@
 // The chosen one is marked by a thicker border and a check mark, never by color alone. Its card and warning use the 3.4 Card.
 import { useLanguage } from "./language";
 import { shellWords } from "@sis/ui";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
+import { FocusPressable } from "./components/FocusPressable";
 import { THEME_MODES, THEME_MODE_LABELS, layout, palettes, radius, space, textStyles, writingDirectionFor, DEFAULT_LANGUAGE, type ColorTokens } from "@sis/ui";
 import { Card, CardText } from "./components/Card";
 import { useTheme, useThemedStyles } from "./theme";
@@ -35,7 +36,7 @@ export function ThemeSwitcher() {
         {THEME_MODES.map((m) => {
           const selected = m === mode;
           return (
-            <Pressable
+            <FocusPressable
               key={m}
               accessibilityRole="radio"
               accessibilityState={{ checked: selected }}
@@ -46,7 +47,7 @@ export function ThemeSwitcher() {
               <View style={[styles.swatch, { backgroundColor: palettes[m].background, borderColor: palettes[m].borderStrong }]} />
               <Text style={[styles.label, selected && styles.labelSelected]}>{THEME_MODE_LABELS[m][language]}</Text>
               {selected ? <Text style={styles.check}>✓</Text> : null}
-            </Pressable>
+            </FocusPressable>
           );
         })}
       </View>

@@ -1,7 +1,8 @@
 // The app button (task 3.4). Colors and measures come from @sis/ui (buttonColors, buttonMetrics); nothing is written here.
 // Never smaller than the 48 touch target. While `loading` or `disabled` it cannot be pressed (so a double tap cannot send an action twice)
 // and it says so to screen readers. A label is required: a button without words is not accepted.
-import { ActivityIndicator, Pressable, StyleSheet, Text } from "react-native";
+import { ActivityIndicator, StyleSheet, Text } from "react-native";
+import { FocusPressable } from "./FocusPressable";
 import { DEFAULT_LANGUAGE, buttonColors, buttonMetrics, textStyles, writingDirectionFor, space, type ButtonSize, type ButtonState, type ButtonVariant } from "@sis/ui";
 import { useTheme } from "../theme";
 
@@ -25,7 +26,7 @@ export function Button({ label, onPress, variant = "primary", size = "regular", 
   const inactive = disabled || loading;
   const stateFor = (pressed: boolean): ButtonState => (disabled ? "disabled" : pressed ? "pressed" : "default");
   return (
-    <Pressable
+    <FocusPressable
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ disabled: inactive, busy: loading }}
@@ -51,7 +52,7 @@ export function Button({ label, onPress, variant = "primary", size = "regular", 
           </>
         );
       }}
-    </Pressable>
+    </FocusPressable>
   );
 }
 

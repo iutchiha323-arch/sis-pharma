@@ -6,7 +6,8 @@
 // so the field always shows what will be stored. Other kinds are never edited. All of it is decided in @sis/ui (keyboard.ts).
 // When the field gets focus it asks the surrounding FormScroll to scroll it into view above the keyboard.
 import { useRef, useState, type ComponentRef, type RefObject } from "react";
-import { Pressable, Text, TextInput, View, type TextInputProps } from "react-native";
+import { Text, TextInput, View, type TextInputProps } from "react-native";
+import { FocusPressable } from "./FocusPressable";
 import { DEFAULT_LANGUAGE, FIELD_METRICS, fieldColors, fieldInputProfile, layout, sanitizeFieldText, space, submitBehaviorFor, textStyles, writingDirectionFor, authWords, type AppLanguage, type FieldKind, type FieldState } from "@sis/ui";
 import { useTheme } from "../theme";
 import { useLanguage } from "../language";
@@ -96,7 +97,7 @@ export function TextField({
           }}
         />
         {secure ? (
-          <Pressable
+          <FocusPressable
             accessibilityRole="button"
             accessibilityLabel={shown ? AUTH_TEXT.hidePassword : AUTH_TEXT.showPassword}
             disabled={disabled}
@@ -106,7 +107,7 @@ export function TextField({
             <Text style={{ ...textStyles.label, color: colors.primary, writingDirection: labelDirection }}>
               {shown ? AUTH_TEXT.hidePassword : AUTH_TEXT.showPassword}
             </Text>
-          </Pressable>
+          </FocusPressable>
         ) : null}
       </View>
       {message === undefined ? null : (

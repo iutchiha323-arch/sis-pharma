@@ -9,7 +9,8 @@
 // - A row is one item for a screen reader. A sort control says what it does and what it is now. No dead button: a row is tappable only when the screen gave onPressRow.
 // - Nothing here reads the clock, the network, the permissions or the database: the screen passes in what it knows (and HIDDEN_CELL where a value is hidden).
 import { useCallback, useMemo, useState, type ReactElement } from "react";
-import { FlatList, Pressable, StyleSheet, Text, View, type LayoutChangeEvent, type ViewStyle } from "react-native";
+import { FlatList, StyleSheet, Text, View, type LayoutChangeEvent, type ViewStyle } from "react-native";
+import { FocusPressable } from "./FocusPressable";
 import { COLUMN_MIN_WIDTH, DEFAULT_LANGUAGE, LIST_RENDER, TABLE_METRICS, buttonColors, buttonMetrics, cardPlan, checkList, columnAlign, columnWeight, itemCountText, stateWords, layout, listLayoutFor, nextSort, sortIndicator, sortRows, tableColors, textStyles, writingDirectionFor, type ColumnDef, type CountForms, type SortDirection, type SortState, type TableColors } from "@sis/ui";
 import { useTheme } from "../theme";
 import { useWords } from "../language";
@@ -78,7 +79,7 @@ function TableHeader<Row>({ columns, sort, onSort }: TableHeaderProps<Row>) {
           );
         }
         return (
-          <Pressable
+          <FocusPressable
             key={col.id}
             accessibilityRole="button"
             accessibilityLabel={sortControlLabel(col.header, active)}
@@ -87,7 +88,7 @@ function TableHeader<Row>({ columns, sort, onSort }: TableHeaderProps<Row>) {
             style={({ pressed }) => [cellBox(col), { minHeight: TABLE_METRICS.headerMinHeight }, pressed ? { backgroundColor: look.rowBackground } : null]}
           >
             <Text style={textStyle}>{words}</Text>
-          </Pressable>
+          </FocusPressable>
         );
       })}
     </View>
@@ -128,14 +129,14 @@ function TableRow<Row>({ row, columns, isFirst, isLast, onPress }: TableRowProps
     return <View accessible accessibilityLabel={label} style={[rowShape(look, isFirst, isLast), { backgroundColor: look.rowBackground }]}>{cells}</View>;
   }
   return (
-    <Pressable
+    <FocusPressable
       accessibilityRole="button"
       accessibilityLabel={label}
       onPress={() => onPress(row)}
       style={({ pressed }) => [rowShape(look, isFirst, isLast), { backgroundColor: pressed ? look.rowPressedBackground : look.rowBackground }]}
     >
       {cells}
-    </Pressable>
+    </FocusPressable>
   );
 }
 
@@ -195,7 +196,7 @@ function SortBar<Row>({ columns, sort, onSort }: TableHeaderProps<Row>) {
           const variant = active === null ? "secondary" : "primary";
           const words = active === null ? col.header : `${col.header} ${sortIndicator(active)}`;
           return (
-            <Pressable
+            <FocusPressable
               key={col.id}
               accessibilityRole="button"
               accessibilityLabel={sortControlLabel(col.header, active)}
@@ -215,7 +216,7 @@ function SortBar<Row>({ columns, sort, onSort }: TableHeaderProps<Row>) {
                 const c = buttonColors(variant, pressed ? "pressed" : "default", colors);
                 return <Text style={{ ...textStyles[metrics.textRole], color: c.text, textAlign: "center", writingDirection: direction }}>{words}</Text>;
               }}
-            </Pressable>
+            </FocusPressable>
           );
         })}
       </View>

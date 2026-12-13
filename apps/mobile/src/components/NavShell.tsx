@@ -2,7 +2,8 @@
 import { useLanguage } from "../language";
 import { translate } from "@sis/ui";
 import { useEffect, type ReactNode } from "react";
-import { BackHandler, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { BackHandler, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { FocusPressable } from "./FocusPressable";
 import { DEFAULT_LANGUAGE, NAV_ITEMS, NAV_METRICS, layout, navBackTarget, navKindFor, space, textStyles, writingDirectionFor, type NavId } from "@sis/ui";
 import { useTheme } from "../theme";
 
@@ -38,7 +39,7 @@ export function NavShell({ active, onSelect, children }: NavShellProps) {
           const selected = item.id === active;
           const label = translate(language, `nav.${item.id}`);
           return (
-            <Pressable
+            <FocusPressable
               key={item.id}
               accessibilityRole="tab"
               accessibilityLabel={label}
@@ -49,7 +50,7 @@ export function NavShell({ active, onSelect, children }: NavShellProps) {
               <Text style={{ ...textStyles.label, color: selected ? colors.text : colors.textMuted, textAlign: "center", writingDirection: direction }}>
                 {selected ? `● ${label}` : label}
               </Text>
-            </Pressable>
+            </FocusPressable>
           );
         })}
       </View>
