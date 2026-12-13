@@ -3,6 +3,7 @@ import { layout } from "./spacing.ts";
 
 export const NAV_ITEMS = Object.freeze([
   Object.freeze({ id: "home", label: "الرئيسية" }),
+  Object.freeze({ id: "products", label: "المنتجات" }),
   Object.freeze({ id: "previews", label: "التجارب" }),
   Object.freeze({ id: "settings", label: "الإعدادات" }),
 ] as const);

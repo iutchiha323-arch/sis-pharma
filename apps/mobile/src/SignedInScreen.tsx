@@ -12,6 +12,7 @@ import { CategoriesSection } from "./CategoriesSection";
 import { FormScroll } from "./components/FormScroll";
 import { DashboardScreen } from "./DashboardScreen";
 import { NavShell } from "./components/NavShell";
+import { ProductsScreen } from "./ProductsScreen";
 import { NoticeCard } from "./auth/Notice";
 import { FeedbackPreview } from "./FeedbackPreview";
 import { StatesPreview } from "./StatesPreview";
@@ -83,6 +84,9 @@ export function SignedInScreen({ storage, displayName, onSignedOut }: SignedInSc
       <UsersSection storage={storage} />
       <CategoriesSection storage={storage} />
       </>
+      ) : null}
+      {section === "products" ? (
+      <ProductsScreen storage={storage} />
       ) : null}
       {section === "previews" ? (
       <>
