@@ -1,0 +1,90 @@
+name: Windows app
+# Task 3.18.1. Manual only: Actions tab -> "Windows app" -> Run workflow. Uses no secret and does not sign anything.
+# Job 1 builds the web export of apps/mobile on Linux (the same command as the task scripts). Job 2 builds the Tauri 2 program on a real
+# Windows runner with that export inside, and uploads the .exe. It is NOT started there (a runner has no screen): the owner starts it on a PC.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: windows-app-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  # openssl-src (vendored OpenSSL for SQLCipher) needs a full Perl; Git's own Perl is too small (found in task 3.17).
+  OPENSSL_SRC_PERL: C:/Strawberry/perl/bin/perl.exe
+  CARGO_TERM_COLOR: never
+jobs:
+  web-export:
+    name: Web export of the app
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @sis/mobile web:export
+      - name: Check the export
+        run: test -f apps/mobile/dist/index.html
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sis-web-export
+          path: apps/mobile/dist
+          if-no-files-found: error
+          retention-days: 7
+  windows-app:
+    name: Tauri 2 Windows program with the web export inside
+    needs: web-export
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: sis-web-export
+          path: apps/mobile/dist
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: NASM for the vendored OpenSSL
+        shell: pwsh
+        run: |
+          if (-not (Get-Command nasm -ErrorAction SilentlyContinue)) {
+            if (Test-Path 'C:\Program Files\NASM\nasm.exe') { 'C:\Program Files\NASM' | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8 }
+            else { choco install nasm -y --no-progress; 'C:\Program Files\NASM' | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8 }
+          }
+      - name: Make the icon the Tauri build needs
+        shell: pwsh
+        run: node scripts/make-spike-icon.mjs apps/windows/app/icons/icon.ico
+      - name: Build the Windows program (release)
+        shell: pwsh
+        run: cargo build --release --features custom-protocol --manifest-path apps/windows/Cargo.toml -p sis-windows-app
+      - name: Check the program exists
+        shell: pwsh
+        run: |
+          $exe = 'apps/windows/target/release/sis-windows-app.exe'
+          if (-not (Test-Path $exe)) { throw "the Windows program was not built" }
+          $size = (Get-Item $exe).Length
+          "### Windows app`nBuilt: $exe ($size bytes), NOT signed. It was NOT started: a runner has no screen. Start it on a real PC." | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+      - name: Licenses of every Rust package
+        shell: pwsh
+        run: |
+          cargo metadata --manifest-path apps/windows/Cargo.toml --format-version 1 | node scripts/cargo-licenses.mjs | Tee-Object -FilePath licenses.md
+          $code = $LASTEXITCODE
+          Get-Content licenses.md | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          if ($code -ne 0) { throw "a Rust package has no license or a license that is not allowed (see the table above)" }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sis-pharma-windows-preview
+          path: apps/windows/target/release/sis-windows-app.exe
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-app-cargo-lock
+          path: apps/windows/Cargo.lock
+          if-no-files-found: warn
+          retention-days: 14

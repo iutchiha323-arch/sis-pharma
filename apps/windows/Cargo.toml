@@ -1,0 +1,5 @@
+# Task 3.18.1. The Windows app (Tauri 2). Its own Cargo workspace; the spike in apps/windows-spike stays as the record of task 3.17.
+# The app reuses the SQLCipher code of the spike by path (apps/windows-spike/cipher-check), so there is one copy of it.
+[workspace]
+resolver = "2"
+members = ["app"]

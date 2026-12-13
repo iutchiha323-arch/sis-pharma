@@ -19,3 +19,8 @@ apps/mobile/android/
 apps/windows-spike/target/
 apps/windows-spike/tauri-shell/icons/
 apps/windows-spike/tauri-shell/gen/
+
+# Rust build output and generated files of the Windows app (task 3.18.1)
+apps/windows/target/
+apps/windows/app/icons/
+apps/windows/app/gen/

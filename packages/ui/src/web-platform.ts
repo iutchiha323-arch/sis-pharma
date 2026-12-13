@@ -1,14 +1,30 @@
 // What each platform can and cannot promise (task 3.16.1). Pure functions, no React Native, so mobile, web and Windows read the same rules.
 // `true` means: the engine the app uses on that platform CAN provide it. It is NOT a proof that it works; proofs are the device checks
 // (3.7) and the tests. The web has no SQLCipher and no device secret store, so it must never say "encrypted" about what it keeps
-// (docs/SPEC.md rule 10, docs/db/DATABASE-ARCHITECTURE.md decision 4). Windows is decided in 3.17 and is not listed yet.
+// (docs/SPEC.md rule 10, docs/db/DATABASE-ARCHITECTURE.md decision 4). Windows (task 3.18.1) runs the web export inside a Tauri window:
+// it is its own platform, and until the encrypted database and the key store are connected (3.18.2 to 3.18.4) it provides NOTHING.
 
-export const APP_PLATFORMS = Object.freeze(["android", "web"] as const);
+export const APP_PLATFORMS = Object.freeze(["android", "web", "windows"] as const);
 export type AppPlatform = (typeof APP_PLATFORMS)[number];
 
-/** The platform for a `Platform.OS` value. null for anything the app does not support (it is never guessed). */
-export function platformFromOs(os: string): AppPlatform | null {
-  return os === "android" ? "android" : os === "web" ? "web" : null;
+/**
+ * True when the page runs inside the Windows app (a Tauri window). Tauri puts `__TAURI_INTERNALS__` on the page before any script runs.
+ * Only Windows builds are shipped, so this is the Windows app. Anything that is not an object, or throws when read, is not the Windows app.
+ */
+export function windowsShellOf(host: unknown): boolean {
+  try {
+    if (typeof host !== "object" || host === null) return false;
+    return (host as Record<string, unknown>)["__TAURI_INTERNALS__"] !== undefined;
+  } catch {
+    return false;
+  }
+}
+
+/** The platform for a `Platform.OS` value. null for anything the app does not support (it is never guessed). Only a web page can be the Windows app. */
+export function platformFromOs(os: string, inWindowsShell = false): AppPlatform | null {
+  if (os === "android") return "android";
+  if (os === "web") return inWindowsShell ? "windows" : "web";
+  return null;
 }
 
 export const CAPABILITY_NAMES = Object.freeze(["encryptedDatabase", "deviceSecretStore", "nativePasswordHashing", "hardwareBackButton"] as const);
@@ -20,6 +36,8 @@ const NONE: Capabilities = Object.freeze({ encryptedDatabase: false, deviceSecre
 const CAPABILITIES: Readonly<Record<AppPlatform, Capabilities>> = Object.freeze({
   android: Object.freeze({ encryptedDatabase: true, deviceSecretStore: true, nativePasswordHashing: true, hardwareBackButton: true }),
   web: NONE,
+  // Task 3.18.1: nothing yet. Each of these becomes true only when its own task has implementation and tests (3.18.2 to 3.18.4).
+  windows: NONE,
 });
 
 /** What the platform can provide. An unknown platform (null) can provide nothing. */
@@ -52,6 +70,11 @@ const AR = Object.freeze({
   sharedBrowser: "من يستطيع فتح هذا المتصفح على هذا الجهاز قد يصل إلى البيانات المحفوظة فيه.",
   advice: "لا تستخدم هذه النسخة على جهاز لا تثق به.",
   unsupported: "هذا النظام غير مدعوم في التطبيق.",
+  windowsTitle: "قيود نسخة ويندوز الأولية",
+  windowsPreview: "هذه نسخة أولية لتجربة الشاشات فقط، فلا تستعملها لبيانات صيدلية حقيقية.",
+  windowsNoDatabase: "قاعدة البيانات المشفّرة لهذه النسخة لم تُربط بعد، لذلك لا يمكن فتح قاعدة بيانات ولا تسجيل الدخول الآن.",
+  windowsNoSecretStore: "مخزن مفاتيح ويندوز لم يُربط بعد، ولا يُحفظ فيه أي سر الآن.",
+  windowsSessionEnds: "تنتهي الجلسة عند إغلاق التطبيق، فتسجّل الدخول من جديد.",
 });
 const EN: Readonly<Record<keyof typeof AR, string>> = Object.freeze({
   title: "Web version limits",
@@ -63,6 +86,11 @@ const EN: Readonly<Record<keyof typeof AR, string>> = Object.freeze({
   sharedBrowser: "Anyone who can open this browser on this device may reach the data saved in it.",
   advice: "Do not use this version on a device you do not trust.",
   unsupported: "This system is not supported by the app.",
+  windowsTitle: "Windows preview limits",
+  windowsPreview: "This is a first preview to try the screens only. Do not use it for real pharmacy data.",
+  windowsNoDatabase: "The encrypted database of this version is not connected yet, so no database can be opened and nobody can sign in for now.",
+  windowsNoSecretStore: "The Windows key store is not connected yet, and no secret is kept in it for now.",
+  windowsSessionEnds: "The session ends when the app is closed, so you sign in again.",
 });
 
 export type WebLimitWords = Readonly<Record<keyof typeof AR, string>>;
@@ -76,6 +104,8 @@ export function webLimitWords(language: string): WebLimitWords {
 export function webLimitLines(platform: AppPlatform | null, language: string): readonly string[] {
   const words = webLimitWords(language);
   if (platform === null) return [words.unsupported];
+  // Task 3.18.1: the Windows app is not a browser, so it has its own lines (no "browser" wording, no web-only lines).
+  if (platform === "windows") return [words.windowsPreview, words.windowsNoDatabase, words.windowsNoSecretStore, words.windowsSessionEnds];
   const c = capabilitiesOf(platform);
   const lines: string[] = [];
   if (!c.encryptedDatabase) lines.push(words.noEncryption);

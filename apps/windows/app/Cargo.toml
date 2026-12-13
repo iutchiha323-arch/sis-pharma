@@ -1,0 +1,17 @@
+[package]
+name = "sis-windows-app"
+version = "0.0.1"
+edition = "2021"
+publish = false
+license = "UNLICENSED"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+sis-cipher-check = { path = "../../windows-spike/cipher-check" }
+
+[features]
+# A program that carries its own pages inside needs this feature. `tauri build` turns it on; a plain `cargo build` must name it.
+custom-protocol = ["tauri/custom-protocol"]

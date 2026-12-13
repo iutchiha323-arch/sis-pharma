@@ -1,4 +1,5 @@
 import * as SQLite from "expo-sqlite";
+import { windowsShellOf } from "@sis/ui";
 import { openStorage, openWebDriver, requestPersistentStorage, webEnvironmentOf, webLocksOf, type SqlDriver, type Storage } from "@sis/db";
 
 // Task 3.16.5. The web version of database.ts: Metro picks this file on the web, and database.ts on Android (which is unchanged).
@@ -17,7 +18,16 @@ export const databaseFile = (_name: string): never => {
   throw new Error("database files are not available on the web");
 };
 
+/**
+ * Task 3.18.1: inside the Windows app this browser database must never be opened. The Windows app gets its own database in 3.18.2 to 3.18.4,
+ * and until then it opens none (fail closed, a fixed code only).
+ */
+function refuseInWindowsApp(): void {
+  if (windowsShellOf(globalThis)) throw new Error("windows_database_not_ready");
+}
+
 export async function connect(name: string): Promise<SqlDriver> {
+  refuseInWindowsApp();
   const db = await SQLite.openDatabaseAsync(name);
   return {
     exec: (sql) => db.execAsync(sql),
@@ -29,6 +39,7 @@ export async function connect(name: string): Promise<SqlDriver> {
 
 /** The only way the web app opens its database. No key, no audit signer, no checkpoint store (see above). */
 export async function openAppStorage(name = "sis-pharma.db"): Promise<Storage> {
+  refuseInWindowsApp();
   const driver = await openWebDriver({
     database: name,
     environment: webEnvironmentOf(globalThis),

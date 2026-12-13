@@ -9,9 +9,10 @@ import { Card, CardText } from "../components/Card";
 export function WebLimitNotice() {
   const { language } = useLanguage();
   if (!showsLimitNotice) return null;
+  const words = webLimitWords(language);
   return (
     <Card status="warning" elevation="none">
-      <CardText role="label">{webLimitWords(language).title}</CardText>
+      <CardText role="label">{currentPlatform === "windows" ? words.windowsTitle : words.title}</CardText>
       {webLimitLines(currentPlatform, language).map((line) => (
         <CardText key={line} role="bodySmall">{`• ${line}`}</CardText>
       ))}

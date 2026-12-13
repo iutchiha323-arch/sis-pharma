@@ -5,6 +5,7 @@ import { AppState, StyleSheet, Text, View } from "react-native";
 import { DEFAULT_LANGUAGE, bootGate, layout, space, textStyles, writingDirectionFor, type ColorTokens, type Notice } from "@sis/ui";
 import type { Storage } from "@sis/db";
 import { openAppStorage } from "./src/database";
+import { WebLimitNotice } from "./src/auth/WebLimitNotice";
 import { useAppFonts } from "./src/fonts";
 import { needsFirstOwner } from "./src/owner";
 import { getCurrentSession } from "./src/session";
@@ -95,6 +96,7 @@ function Root() {
       <View style={styles.page}>
         {banners}
         <View style={styles.center}>
+          <WebLimitNotice />
           <NoticeCard notice={{ status: "danger", text: auth.text.openFailed }} />
           <Button label={auth.text.retry} onPress={() => setAttempt((n) => n + 1)} size="large" fullWidth />
         </View>

@@ -84,7 +84,7 @@ test("only apps/mobile/src/platform.ts reads the platform from react-native", ()
     const readsPlatform = imports.includes("Platform") || /\bPlatform\.(OS|select|Version)\b/.test(code);
     if (file === "src/platform.ts") {
       assert.ok(readsPlatform, "platform.ts must read Platform.OS");
-      assert.match(code, /platformFromOs\(Platform\.OS\)/);
+      assert.match(code, /platformFromOs\(Platform\.OS, windowsShellOf\(globalThis\)\)/);
     } else {
       assert.equal(readsPlatform, false, `${file} must use ./platform instead of reading Platform itself`);
     }
