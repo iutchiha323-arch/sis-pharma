@@ -53,14 +53,14 @@ test("the notice has the same lines in both languages, none empty, and the two l
   assert.deepEqual(webLimitLines(null, "en"), [en.unsupported]);
 });
 
-test("no line of the notice says the data is encrypted: every line that names encryption denies it", () => {
+test("no line of the notice says the data is encrypted: every line that names encryption denies it or says it was not checked", () => {
   const strip = (s: string) => s.replace(/[\u064B-\u0652\u0640]/g, "");
   for (const lang of ["ar", "en"] as const) {
     const words = webLimitWords(lang);
     for (const [key, text] of Object.entries(words)) {
       const names = lang === "ar" ? /تشفير|تشفر|مشفر|مؤمن/.test(strip(text)) : /encrypt|secure|protected/i.test(text);
       if (!names) continue;
-      const denies = lang === "ar" ? /(^|\s)(لا|ليس|غير|بدون)(\s|$)/.test(strip(text)) : /\b(no|not|never|without)\b/i.test(text);
+      const denies = lang === "ar" ? /(^|\s)(لا|ليس|غير|بدون|لم)(\s|$)/.test(strip(text)) : /\b(no|not|never|without)\b/i.test(text);
       assert.ok(denies, `${lang}.${key} names encryption without denying it`);
     }
   }

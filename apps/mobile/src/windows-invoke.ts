@@ -1,7 +1,8 @@
 // Task 3.18.4.1. The ONLY file of the app that imports `@tauri-apps/api`. It hands the Tauri `invoke` function to the Windows driver of
-// `@sis/db` (packages/db/src/windows-driver.ts). Nothing imports this file yet: the app does not use the Windows database until 3.18.4.4.
+// `@sis/db` (packages/db/src/windows-driver.ts). Task 3.18.4.4: windows-storage.ts and secret-store.web.ts use it, both only inside the
+// Windows app (`windowsShellOf`); the web export contains it, but in a browser nothing calls `invoke`.
 // Outside the Windows app (Android, a browser) `invoke` fails with a TypeError because the page has no Tauri; the driver turns that into
-// the fixed code `bridge_failed`. Metro does not bundle this file for Android or for the web while nothing imports it.
+// the fixed code `bridge_failed`. Android never bundles this file: only the .web files import it.
 // Not verified: nothing was run inside a real Tauri window (3.18.5).
 import { invoke } from "@tauri-apps/api/core";
 import { createWindowsVault, openWindowsDriver, type SecretVault, type WindowsDriver, type WindowsInvoke } from "@sis/db";
@@ -16,7 +17,7 @@ export function connectWindowsDriver(): Promise<WindowsDriver> {
 
 /**
  * Task 3.18.4.2. The session token, the audit key and the audit checkpoints of the Windows app, kept by Rust in Windows Credential Manager.
- * Same rules as the Android vault (names and formats in @sis/db). The DATABASE key is not here: Rust owns it. Nothing uses this yet: the
- * wiring (the vault chosen on Windows, sign-in) is task 3.18.4.4. Not verified inside a real window (3.18.5).
+ * Same rules as the Android vault (names and formats in @sis/db). The DATABASE key is not here: Rust owns it. Since 3.18.4.4 this is the
+ * `appVault` of the Windows app (secret-store.web.ts). Not verified inside a real window (3.18.5).
  */
 export const windowsVault: SecretVault = createWindowsVault(windowsInvoke);

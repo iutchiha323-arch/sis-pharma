@@ -154,10 +154,12 @@ test("A5: only reviewed places print or log, and what they print is a stable cod
     }
   }
   // A new call anywhere else must be reviewed (does it carry a value?) and added here on purpose.
-  assert.deepEqual(calls.map((c) => c.path), ["apps/mobile/src/database.ts"]);
-  const call = calls[0]!.call;
-  assert.ok(/error\.code/.test(call), "it logs the error code");
-  assert.ok(!SENSITIVE.test(call), `the logged text mentions something sensitive: ${call}`);
+  // Task 3.18.4.4: the Windows storage logs the same line as Android (the same audit failure hook), so it is reviewed here too.
+  assert.deepEqual(calls.map((c) => c.path).sort(), ["apps/mobile/src/database.ts", "apps/mobile/src/windows-storage.ts"]);
+  for (const { call } of calls) {
+    assert.ok(/error\.code/.test(call), "it logs the error code");
+    assert.ok(!SENSITIVE.test(call), `the logged text mentions something sensitive: ${call}`);
+  }
 });
 
 test("A6: the verify screen shows error messages, and every error that can reach it carries no value (codes only)", () => {

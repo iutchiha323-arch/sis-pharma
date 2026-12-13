@@ -2,7 +2,8 @@
 // `true` means: the engine the app uses on that platform CAN provide it. It is NOT a proof that it works; proofs are the device checks
 // (3.7) and the tests. The web has no SQLCipher and no device secret store, so it must never say "encrypted" about what it keeps
 // (docs/SPEC.md rule 10, docs/db/DATABASE-ARCHITECTURE.md decision 4). Windows (task 3.18.1) runs the web export inside a Tauri window:
-// it is its own platform, and until the encrypted database and the key store are connected (3.18.2 to 3.18.4) it provides NOTHING.
+// it is its own platform. Task 3.18.4.4 connected its encrypted database and its key store, so it CAN provide both now (it is still a
+// preview that no real PC has run: the limits notice stays, see `needsLimitNotice`).
 
 export const APP_PLATFORMS = Object.freeze(["android", "web", "windows"] as const);
 export type AppPlatform = (typeof APP_PLATFORMS)[number];
@@ -36,8 +37,9 @@ const NONE: Capabilities = Object.freeze({ encryptedDatabase: false, deviceSecre
 const CAPABILITIES: Readonly<Record<AppPlatform, Capabilities>> = Object.freeze({
   android: Object.freeze({ encryptedDatabase: true, deviceSecretStore: true, nativePasswordHashing: true, hardwareBackButton: true }),
   web: NONE,
-  // Task 3.18.1: nothing yet. Each of these becomes true only when its own task has implementation and tests (3.18.2 to 3.18.4).
-  windows: NONE,
+  // Task 3.18.4.4: the SQLCipher database (3.18.2, 3.18.3) and the Credential Manager vault (3.18.4.2) are connected. The password engine is
+  // WebAssembly, not a native module (3.18.4.3), and a PC has no hardware back button. `true` is "can provide", not "was proved on a PC" (3.18.5).
+  windows: Object.freeze({ encryptedDatabase: true, deviceSecretStore: true, nativePasswordHashing: false, hardwareBackButton: false }),
 });
 
 /** What the platform can provide. An unknown platform (null) can provide nothing. */
@@ -67,8 +69,12 @@ export function sessionTokenHome(platform: AppPlatform | null): SessionTokenHome
   return capabilitiesOf(platform).deviceSecretStore ? "device_secret_store" : "memory_only";
 }
 
-/** True when the screens must show the limits: the platform cannot keep the data or the secrets protected on the device. */
+/**
+ * True when the screens must show the limits: the platform cannot keep the data or the secrets protected on the device, or (Windows) it can
+ * but nothing has been checked on a real PC yet and Credential Manager has limits worth saying. The Windows notice is removed only by 3.18.5.
+ */
 export function needsLimitNotice(platform: AppPlatform | null): boolean {
+  if (platform === "windows") return true;
   const c = capabilitiesOf(platform);
   return !c.encryptedDatabase || !c.deviceSecretStore;
 }
@@ -85,9 +91,10 @@ const AR = Object.freeze({
   unsupported: "هذا النظام غير مدعوم في التطبيق.",
   windowsTitle: "قيود نسخة ويندوز الأولية",
   windowsPreview: "هذه نسخة أولية لتجربة الشاشات فقط، فلا تستعملها لبيانات صيدلية حقيقية.",
-  windowsNoDatabase: "قاعدة البيانات المشفّرة لهذه النسخة لم تُربط بعد، لذلك لا يمكن فتح قاعدة بيانات ولا تسجيل الدخول الآن.",
-  windowsNoSecretStore: "مخزن مفاتيح ويندوز لم يُربط بعد، ولا يُحفظ فيه أي سر الآن.",
-  windowsSessionEnds: "تنتهي الجلسة عند إغلاق التطبيق، فتسجّل الدخول من جديد.",
+  windowsDatabase: "قاعدة البيانات مشفّرة بـ SQLCipher ومفتاحها في مدير بيانات اعتماد ويندوز، لكن هذا لم يُفحص على جهاز ويندوز حقيقي بعد.",
+  windowsSecretStore: "الجلسة ومفتاح التدقيق محفوظان في مدير بيانات اعتماد ويندوز، وهو لا يحميهما من برنامج آخر يعمل بحساب ويندوز نفسه ولا من مدير النظام.",
+  windowsNoBackup: "لا توجد نسخة احتياطية لمفتاح القاعدة: إن حُذف من ويندوز وبقي ملف القاعدة فلن تُفتح البيانات.",
+  windowsSession: "تبقى الجلسة بعد إغلاق التطبيق حتى تسجّل الخروج أو تنتهي مدة الخمول.",
 });
 const EN: Readonly<Record<keyof typeof AR, string>> = Object.freeze({
   title: "Web version limits",
@@ -101,9 +108,10 @@ const EN: Readonly<Record<keyof typeof AR, string>> = Object.freeze({
   unsupported: "This system is not supported by the app.",
   windowsTitle: "Windows preview limits",
   windowsPreview: "This is a first preview to try the screens only. Do not use it for real pharmacy data.",
-  windowsNoDatabase: "The encrypted database of this version is not connected yet, so no database can be opened and nobody can sign in for now.",
-  windowsNoSecretStore: "The Windows key store is not connected yet, and no secret is kept in it for now.",
-  windowsSessionEnds: "The session ends when the app is closed, so you sign in again.",
+  windowsDatabase: "The database uses SQLCipher encryption with its key in Windows Credential Manager, but this was not checked on a real Windows PC yet.",
+  windowsSecretStore: "The session and the audit key are kept in Windows Credential Manager, which does not protect them from another program run by the same Windows user or from an administrator.",
+  windowsNoBackup: "The database key has no backup: if it is deleted from Windows while the database file stays, the data cannot be opened.",
+  windowsSession: "The session stays after the app is closed until you sign out or the idle time ends.",
 });
 
 export type WebLimitWords = Readonly<Record<keyof typeof AR, string>>;
@@ -118,7 +126,7 @@ export function webLimitLines(platform: AppPlatform | null, language: string): r
   const words = webLimitWords(language);
   if (platform === null) return [words.unsupported];
   // Task 3.18.1: the Windows app is not a browser, so it has its own lines (no "browser" wording, no web-only lines).
-  if (platform === "windows") return [words.windowsPreview, words.windowsNoDatabase, words.windowsNoSecretStore, words.windowsSessionEnds];
+  if (platform === "windows") return [words.windowsPreview, words.windowsDatabase, words.windowsSecretStore, words.windowsNoBackup, words.windowsSession];
   const c = capabilitiesOf(platform);
   const lines: string[] = [];
   if (!c.encryptedDatabase) lines.push(words.noEncryption);

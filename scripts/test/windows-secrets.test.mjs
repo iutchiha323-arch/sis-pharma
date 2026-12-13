@@ -104,7 +104,7 @@ test("the TypeScript file is pure: Tauri is passed in, nothing is printed, store
   assert.doesNotMatch(noComments(read("packages/db/src/windows-driver.ts")), /secret_|WINDOWS_SECRET/, "the database driver did not learn the secret commands");
 });
 
-test("only windows-invoke.ts hands Tauri to the secret store, and nothing else in the app uses it yet (the wiring is 3.18.4.4)", () => {
+test("only windows-invoke.ts hands Tauri to the secret store; since 3.18.4.4 exactly secret-store.web.ts and windows-storage.ts use the vault", () => {
   assert.match(noComments(bridge), /export const windowsVault: SecretVault = createWindowsVault\(windowsInvoke\);/);
   assert.match(noComments(bridge), /import \{ invoke \} from "@tauri-apps\/api\/core";/);
   const walk = (dir) => readdirSync(`${ROOT}${dir}`, { withFileTypes: true, recursive: true })
@@ -112,7 +112,7 @@ test("only windows-invoke.ts hands Tauri to the secret store, and nothing else i
     .map((e) => `${e.parentPath.replace(ROOT, "").replace(/\\/g, "/")}/${e.name}`)
     .filter((f) => !/node_modules|\/dist\//.test(f));
   const users = walk("apps/mobile").filter((f) => f !== "apps/mobile/src/windows-invoke.ts" && /windowsVault|createWindowsVault|createWindowsSecretStore/.test(noComments(read(f))));
-  assert.deepEqual(users, []);
+  assert.deepEqual(users.sort(), ["apps/mobile/src/secret-store.web.ts", "apps/mobile/src/windows-storage.ts"]);
 });
 
 test("the Windows store is its own file, compiled on Windows only, with its own account prefix that is not the database key's", () => {

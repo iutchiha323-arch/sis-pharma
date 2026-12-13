@@ -88,10 +88,11 @@ test("the page has no global Tauri object, and the CSP allows the Tauri IPC", ()
   assert.match(conf.app.security.csp, /connect-src[^;]*http:\/\/ipc\.localhost/);
 });
 
-test("nothing uses the bridge yet: the database of the Windows app is still not opened by the page (3.18.4.4)", () => {
+test("task 3.18.4.4 wired the bridge: exactly two files import it, and the not-ready code is gone", () => {
   const users = walk("apps/mobile").filter((f) => f !== "apps/mobile/src/windows-invoke.ts" && /windows-invoke/.test(noComments(read(f))));
-  assert.deepEqual(users, []);
-  assert.match(noComments(read("apps/mobile/src/database.web.ts")), /windows_database_not_ready/);
+  assert.deepEqual(users.sort(), ["apps/mobile/src/secret-store.web.ts", "apps/mobile/src/windows-storage.ts"]);
+  assert.doesNotMatch(noComments(read("apps/mobile/src/database.web.ts")), /windows_database_not_ready/);
+  assert.match(noComments(read("apps/mobile/src/windows-storage.ts")), /connectWindowsDriver|openWindowsStorage\(/);
 });
 
 test("the dependency is in apps/mobile as a plain range, reviewed with a license, and the policy lists the combined license text", () => {

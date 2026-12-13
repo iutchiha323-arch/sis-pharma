@@ -110,15 +110,17 @@ test("Rust output and generated files of the app are git-ignored", () => {
   for (const rule of ["apps/windows/target/", "apps/windows/app/icons/", "apps/windows/app/gen/"]) assert.ok(ignored.has(rule), rule);
 });
 
-test("the app knows it is Windows through one function, and the browser database refuses to open inside the Windows app", () => {
+test("the app knows it is Windows through one function, and the browser database still refuses to open inside the Windows app (3.18.4.4: Windows has its own)", () => {
   assert.match(read("apps/mobile/src/platform.ts"), /platformFromOs\(Platform\.OS, windowsShellOf\(globalThis\)\)/);
   const web = noComments(read("apps/mobile/src/database.web.ts"));
   assert.match(web, /import \{ windowsShellOf \} from "@sis\/ui";/);
-  assert.match(web, /if \(windowsShellOf\(globalThis\)\) throw new Error\("windows_database_not_ready"\);/);
+  assert.match(web, /if \(windowsShellOf\(globalThis\)\) throw new Error\("windows_browser_database_refused"\);/);
+  assert.doesNotMatch(web, /windows_database_not_ready/, "task 3.18.4.4 removed the not-ready code");
   const connect = web.slice(web.indexOf("export async function connect"));
   const open = web.slice(web.indexOf("export async function openAppStorage"));
   assert.ok(connect.indexOf("refuseInWindowsApp();") > 0 && connect.indexOf("refuseInWindowsApp();") < connect.indexOf("SQLite.openDatabaseAsync"), "connect refuses before opening anything");
-  assert.ok(open.indexOf("refuseInWindowsApp();") > 0 && open.indexOf("refuseInWindowsApp();") < open.indexOf("openWebDriver("), "openAppStorage refuses before anything is opened");
+  const windowsBranch = "if (windowsShellOf(globalThis)) return openWindowsAppStorage(name);";
+  assert.ok(open.indexOf(windowsBranch) > 0 && open.indexOf(windowsBranch) < open.indexOf("openWebDriver("), "inside the Windows app openAppStorage hands over to the Windows database before the browser database can open");
   assert.doesNotMatch(web, /\b(encrypted|encrypt|cipher)\b/i, "the web file never claims encryption");
   assert.match(noComments(read("apps/mobile/src/database.ts")), /openEncryptedDriver\(/, "Android is unchanged");
   assert.doesNotMatch(read("apps/mobile/src/database.ts"), /windowsShellOf/);

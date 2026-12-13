@@ -1,6 +1,7 @@
 import * as SQLite from "expo-sqlite";
 import { windowsShellOf } from "@sis/ui";
 import { openStorage, openWebDriver, requestPersistentStorage, webEnvironmentOf, webLocksOf, type SqlDriver, type Storage } from "@sis/db";
+import { openWindowsAppStorage } from "./windows-storage";
 
 // Task 3.16.5. The web version of database.ts: Metro picks this file on the web, and database.ts on Android (which is unchanged).
 // The same three exports. What is DIFFERENT on the web, said plainly:
@@ -19,11 +20,12 @@ export const databaseFile = (_name: string): never => {
 };
 
 /**
- * Task 3.18.1: inside the Windows app this browser database must never be opened. The Windows app gets its own database in 3.18.2 to 3.18.4,
- * and until then it opens none (fail closed, a fixed code only).
+ * Task 3.18.1: inside the Windows app this browser database must never be opened (SPEC rule 10). Task 3.18.4.4: the Windows app has its own
+ * database now (`openAppStorage` below hands it to windows-storage.ts), so `connect`, which only the browser path uses, still refuses there
+ * (fail closed, a fixed code only).
  */
 function refuseInWindowsApp(): void {
-  if (windowsShellOf(globalThis)) throw new Error("windows_database_not_ready");
+  if (windowsShellOf(globalThis)) throw new Error("windows_browser_database_refused");
 }
 
 export async function connect(name: string): Promise<SqlDriver> {
@@ -37,9 +39,13 @@ export async function connect(name: string): Promise<SqlDriver> {
   };
 }
 
-/** The only way the web app opens its database. No key, no audit signer, no checkpoint store (see above). */
+/**
+ * The only way the app opens its database on the web. In a browser: no key, no audit signer, no checkpoint store (see above).
+ * Inside the Windows app (task 3.18.4.4): the database of the Windows app, through the Rust commands (./windows-storage); the browser
+ * database below is never reached.
+ */
 export async function openAppStorage(name = "sis-pharma.db"): Promise<Storage> {
-  refuseInWindowsApp();
+  if (windowsShellOf(globalThis)) return openWindowsAppStorage(name);
   const driver = await openWebDriver({
     database: name,
     environment: webEnvironmentOf(globalThis),
