@@ -6,12 +6,10 @@
 // - Messages must never carry a password, a key or a token: callers pass fixed words (the same rule as the screens of 3.5).
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AppState, StatusBar, StyleSheet, View } from "react-native";
-import {
-  EMPTY_NOTIFICATIONS, FEEDBACK_TEXT, dismissNotification, enqueueNotification, expireNotifications, layout, nextNotificationExpiry, space, withStatusWord,
-  type NotificationInput, type NotificationItem, type NotificationState,
-} from "@sis/ui";
+import { EMPTY_NOTIFICATIONS, dismissNotification, enqueueNotification, expireNotifications, layout, nextNotificationExpiry, space, type NotificationInput, type NotificationItem, type NotificationState } from "@sis/ui";
 import { Button } from "./Button";
 import { Card, CardText } from "./Card";
+import { useWords } from "../language";
 
 export interface NotifyRequest extends NotificationInput {
   /** What the action button does. Only used when `actionLabel` is given. */
@@ -40,6 +38,7 @@ const styles = StyleSheet.create({
 });
 
 function NotificationCard({ item, onAction, onClose }: { readonly item: NotificationItem; readonly onAction: (() => void) | undefined; readonly onClose: () => void }) {
+  const { feedback: FEEDBACK_TEXT, withStatusWord } = useWords();
   const text = withStatusWord(item.status, item.text);
   return (
     <View accessibilityLiveRegion={item.status === "danger" ? "assertive" : "polite"}>

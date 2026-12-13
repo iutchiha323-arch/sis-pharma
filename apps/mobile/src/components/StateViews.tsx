@@ -8,12 +8,9 @@
 // - No dead button: an action appears only when the screen gave its handler.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AccessibilityInfo, ActivityIndicator, Animated, StyleSheet, Text, View } from "react-native";
-import {
-  DEFAULT_LANGUAGE, LOADING_RULES, SKELETON_METRICS, STATE_METRICS, STATE_TEXT, emptyContent, errorContent, layout, loadingHoldMs, loadingLook, resolveScreenState,
-  skeletonColor, skeletonPlan, space, stateColors, successContent, textStyles, withStatusWord, writingDirectionFor,
-  type EmptyWords, type ErrorWords, type LoadingLook, type ScreenStatus, type StateKind, type SuccessWords,
-} from "@sis/ui";
+import { DEFAULT_LANGUAGE, LOADING_RULES, SKELETON_METRICS, STATE_METRICS, layout, loadingHoldMs, loadingLook, resolveScreenState, skeletonColor, skeletonPlan, space, stateColors, textStyles, writingDirectionFor, type EmptyWords, type ErrorWords, type LoadingLook, type ScreenStatus, type StateKind, type SuccessWords } from "@sis/ui";
 import { useTheme } from "../theme";
+import { useWords } from "../language";
 import { Button } from "./Button";
 import { Card, CardText } from "./Card";
 
@@ -136,6 +133,7 @@ export interface LoadingStateProps {
 }
 
 export function LoadingState({ look, variant = "spinner" }: LoadingStateProps) {
+  const STATE_TEXT = useWords().state;
   const { colors } = useTheme();
   if (look === "hidden") return null;
   const label = look === "slow" ? STATE_TEXT.loadingSlow : STATE_TEXT.loading;
@@ -159,6 +157,7 @@ export function LoadingState({ look, variant = "spinner" }: LoadingStateProps) {
 
 /** A slim bar over data that stays on screen while it is refreshed. */
 function RefreshBar() {
+  const STATE_TEXT = useWords().state;
   const { colors } = useTheme();
   const ink = stateColors("loading", colors);
   return (
@@ -179,6 +178,7 @@ export interface EmptyStateProps {
 }
 
 export function EmptyState({ kind, words, onAction }: EmptyStateProps) {
+  const emptyContent = useWords().empty;
   const content = emptyContent(kind, words);
   return (
     <Panel kind="empty">
@@ -203,6 +203,7 @@ export interface ErrorStateProps {
 }
 
 export function ErrorState({ kind, words, onRetry, retrying = false }: ErrorStateProps) {
+  const errorContent = useWords().error;
   const content = errorContent(kind, words);
   if (content === undefined) return null; // an error that cannot say what happened to the data is never shown
   return (
@@ -218,6 +219,7 @@ export function ErrorState({ kind, words, onRetry, retrying = false }: ErrorStat
 
 /** Shown over data that is still on screen when its refresh failed: it warns that the data may be old. */
 function StaleBanner({ onRetry }: { readonly onRetry: () => void }) {
+  const { state: STATE_TEXT, withStatusWord } = useWords();
   return (
     <View accessibilityLiveRegion="polite">
       <Card status="warning" elevation="none">
@@ -238,6 +240,7 @@ export interface SuccessStateProps {
 
 /** For a success that ENDS a task (a sale saved, goods received). A small success is a notification (3.9). It stays until the person moves on. */
 export function SuccessState({ words, onNext }: SuccessStateProps) {
+  const successContent = useWords().success;
   const content = successContent(words);
   if (content === undefined) return null; // a success that does not say what was done is never shown
   return (

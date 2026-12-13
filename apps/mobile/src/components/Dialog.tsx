@@ -5,11 +5,9 @@
 // - `onCancel` is also the "close" of an information dialog.
 // This version holds words only. A dialog with fields inside needs the keyboard frame of 3.8 and is made when the first screen asks for it.
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
-import {
-  DEFAULT_LANGUAGE, DIALOG_METRICS, FEEDBACK_TEXT, dialogActionLabel, dialogColors, dialogPlan, elevationFor, textStyles, withStatusWord, writingDirectionFor,
-  type DialogKind, type StatusKind,
-} from "@sis/ui";
+import { DEFAULT_LANGUAGE, DIALOG_METRICS, dialogColors, dialogPlan, elevationFor, textStyles, writingDirectionFor, type DialogKind, type StatusKind } from "@sis/ui";
 import { useTheme } from "../theme";
+import { useWords } from "../language";
 import { Button } from "./Button";
 
 export interface DialogProps {
@@ -35,6 +33,7 @@ const styles = StyleSheet.create({
 });
 
 export function Dialog({ visible, kind, title, message, status, confirmLabel, cancelLabel, closeLabel, busy = false, onConfirm, onCancel }: DialogProps) {
+  const { feedback: FEEDBACK_TEXT, dialogLabel: dialogActionLabel, withStatusWord } = useWords();
   const { colors, mode } = useTheme();
   const { height } = useWindowDimensions();
   const plan = dialogPlan(kind, busy);

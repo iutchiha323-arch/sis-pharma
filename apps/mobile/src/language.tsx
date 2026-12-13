@@ -1,6 +1,6 @@
 // The language of the app (task 3.15.4): loads the remembered choice, applies its direction, and remembers a new one.
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
-import { loadLanguage, saveLanguage, shellWords, type AppLanguage } from "@sis/ui";
+import { loadLanguage, saveLanguage, shellWords, stateWords, type AppLanguage } from "@sis/ui";
 import { Button } from "./components/Button";
 import { NoticeCard } from "./auth/Notice";
 import { applyLayoutDirection, type LayoutDirection } from "./rtl";
@@ -44,6 +44,11 @@ export function useLanguage(): LanguageValue {
   const value = useContext(LanguageContext);
   if (value === null) throw new Error("useLanguage must be used inside LanguageProvider");
   return value;
+}
+
+/** The shared words (states, connectivity, lists, feedback) in the current language. */
+export function useWords() {
+  return stateWords(useLanguage().language);
 }
 
 export function LanguageSwitcher() {

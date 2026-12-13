@@ -7,11 +7,9 @@
 // When the field gets focus it asks the surrounding FormScroll to scroll it into view above the keyboard.
 import { useRef, useState, type ComponentRef, type RefObject } from "react";
 import { Pressable, Text, TextInput, View, type TextInputProps } from "react-native";
-import {
-  AUTH_TEXT, DEFAULT_LANGUAGE, FIELD_METRICS, fieldColors, fieldInputProfile, layout, sanitizeFieldText, space, submitBehaviorFor, textStyles, writingDirectionFor,
-  type AppLanguage, type FieldKind, type FieldState,
-} from "@sis/ui";
+import { DEFAULT_LANGUAGE, FIELD_METRICS, fieldColors, fieldInputProfile, layout, sanitizeFieldText, space, submitBehaviorFor, textStyles, writingDirectionFor, authWords, type AppLanguage, type FieldKind, type FieldState } from "@sis/ui";
 import { useTheme } from "../theme";
+import { useLanguage } from "../language";
 import { useFieldReveal, type FieldFrame } from "./FormScroll";
 
 /** The object a field gives back to its screen, to move the cursor with focus(). */
@@ -46,6 +44,7 @@ export function TextField({
   label, value, onChangeText, error, hint, disabled = false, secure = false, kind = "text", maxFractionDigits, contentLanguage,
   autoComplete, keyboardType, returnKeyType, onSubmitEditing, maxLength, inputRef,
 }: TextFieldProps) {
+  const AUTH_TEXT = authWords(useLanguage().language).text;
   const { colors } = useTheme();
   const scroller = useFieldReveal();
   const frameRef = useRef<FieldFrame | null>(null);

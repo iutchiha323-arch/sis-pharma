@@ -7,11 +7,9 @@
 // - HiddenValue: where a value is hidden by permission. A dash, never 0 and never an empty cell.
 // - No dead button: an action appears only when the screen gave its handler. A state is never color alone: words come first.
 import { StyleSheet, Text, View } from "react-native";
-import {
-  DEFAULT_LANGUAGE, connectionStatus, deniedContent, hiddenValue, layout, offlineBlockedContent, textStyles, writingDirectionFor,
-  type ConnectionInput, type DeniedWords, type OfflineBlockedWords,
-} from "@sis/ui";
+import { DEFAULT_LANGUAGE, layout, textStyles, writingDirectionFor, type ConnectionInput, type DeniedWords, type OfflineBlockedWords } from "@sis/ui";
 import { useTheme } from "../theme";
+import { useWords } from "../language";
 import { Button } from "./Button";
 import { Card, CardText } from "./Card";
 
@@ -31,6 +29,7 @@ export interface ConnectionStatusProps {
 }
 
 export function ConnectionStatus({ input, onRetry, onReview }: ConnectionStatusProps) {
+  const connectionStatus = useWords().connection;
   const { colors } = useTheme();
   const view = connectionStatus(input);
 
@@ -62,6 +61,7 @@ export interface OfflineBlockedStateProps {
 }
 
 export function OfflineBlockedState({ words, onRetry }: OfflineBlockedStateProps) {
+  const offlineBlockedContent = useWords().offlineBlocked;
   const content = offlineBlockedContent(words);
   return (
     <View accessibilityLiveRegion="polite" style={styles.stack}>
@@ -86,6 +86,7 @@ export interface AccessDeniedStateProps {
 }
 
 export function AccessDeniedState({ kind, words, onBack }: AccessDeniedStateProps) {
+  const deniedContent = useWords().denied;
   const content = deniedContent(kind, words);
   return (
     <View accessibilityLiveRegion="assertive" style={styles.stack}>
@@ -102,6 +103,7 @@ export function AccessDeniedState({ kind, words, onBack }: AccessDeniedStateProp
 
 /** Where a value is hidden for lack of permission (for example the purchase price): a dash that is read aloud as "hidden", never 0. */
 export function HiddenValue() {
+  const hiddenValue = useWords().hiddenValue;
   const { colors } = useTheme();
   const hidden = hiddenValue();
   return <Text accessible accessibilityLabel={hidden.accessibilityLabel} style={{ ...textStyles.body, color: colors.textMuted, writingDirection: direction }}>{hidden.text}</Text>;

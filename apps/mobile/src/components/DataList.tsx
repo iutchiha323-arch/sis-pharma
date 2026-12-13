@@ -10,12 +10,9 @@
 // - Nothing here reads the clock, the network, the permissions or the database: the screen passes in what it knows (and HIDDEN_CELL where a value is hidden).
 import { useCallback, useMemo, useState, type ReactElement } from "react";
 import { FlatList, Pressable, StyleSheet, Text, View, type LayoutChangeEvent, type ViewStyle } from "react-native";
-import {
-  COLUMN_MIN_WIDTH, DEFAULT_LANGUAGE, LIST_RENDER, LIST_TEXT, TABLE_METRICS, buttonColors, buttonMetrics, cardPlan, cellView, checkList, columnAlign, columnWeight,
-  itemCountText, layout, listErrorWords, listLayoutFor, nextSort, rowLabel, sortControlLabel, sortIndicator, sortRows, tableColors, textStyles, writingDirectionFor,
-  type ColumnDef, type CountForms, type SortDirection, type SortState, type TableColors,
-} from "@sis/ui";
+import { COLUMN_MIN_WIDTH, DEFAULT_LANGUAGE, LIST_RENDER, TABLE_METRICS, buttonColors, buttonMetrics, cardPlan, checkList, columnAlign, columnWeight, itemCountText, stateWords, layout, listLayoutFor, nextSort, sortIndicator, sortRows, tableColors, textStyles, writingDirectionFor, type ColumnDef, type CountForms, type SortDirection, type SortState, type TableColors } from "@sis/ui";
 import { useTheme } from "../theme";
+import { useWords } from "../language";
 import { Card, CardText } from "./Card";
 import { ErrorState } from "./StateViews";
 
@@ -58,6 +55,7 @@ interface TableHeaderProps<Row> {
 }
 
 function TableHeader<Row>({ columns, sort, onSort }: TableHeaderProps<Row>) {
+  const sortControlLabel = useWords().sortLabel;
   const { colors } = useTheme();
   const look = tableColors(colors);
   return (
@@ -114,6 +112,7 @@ interface TableRowProps<Row> {
 }
 
 function TableRow<Row>({ row, columns, isFirst, isLast, onPress }: TableRowProps<Row>) {
+  const { cell: cellView, rowLabel } = useWords();
   const { colors } = useTheme();
   const look = tableColors(colors);
   const label = rowLabel(columns, row);
@@ -149,6 +148,7 @@ interface CardRowProps<Row> {
 }
 
 function CardRow<Row>({ row, columns, onPress }: CardRowProps<Row>) {
+  const { cell: cellView, rowLabel } = useWords();
   const { colors } = useTheme();
   const plan = cardPlan(columns);
   if (plan === null) return null;
@@ -181,6 +181,7 @@ function CardGap() {
 // ---------------------------------------------------------------- sort bar of the cards (a card list has no header row)
 
 function SortBar<Row>({ columns, sort, onSort }: TableHeaderProps<Row>) {
+  const { list: LIST_TEXT, sortLabel: sortControlLabel } = useWords();
   const { colors } = useTheme();
   const sortable = columns.filter((c) => c.sortable === true);
   if (sortable.length === 0) return null;
@@ -239,6 +240,9 @@ export interface DataListProps<Row> {
 }
 
 export function DataList<Row>({ columns, rows, keyOf, onPressRow, initialSort = null, countForms, embedded = false }: DataListProps<Row>) {
+  const words = useWords();
+  const listErrorWords = words.listError;
+  const english = words.list !== stateWords("ar").list;
   const { colors } = useTheme();
   const [width, setWidth] = useState<number | null>(null);
   const [sort, setSort] = useState<SortState | null>(initialSort);
@@ -255,7 +259,7 @@ export function DataList<Row>({ columns, rows, keyOf, onPressRow, initialSort = 
   const kind = listLayoutFor(width, columns);
   const head = (
     <View style={embedded ? styles.head : [styles.head, { backgroundColor: colors.background }]}>
-      <Text accessibilityLiveRegion="polite" style={{ ...textStyles.bodySmall, color: colors.textMuted, writingDirection: direction }}>{itemCountText(rows.length, countForms)}</Text>
+      <Text accessibilityLiveRegion="polite" style={{ ...textStyles.bodySmall, color: colors.textMuted, writingDirection: direction }}>{english ? words.itemCount(rows.length) : itemCountText(rows.length, countForms)}</Text>
       {kind === "table" ? <TableHeader columns={columns} sort={sort} onSort={onSort} /> : <SortBar columns={columns} sort={sort} onSort={onSort} />}
     </View>
   );
