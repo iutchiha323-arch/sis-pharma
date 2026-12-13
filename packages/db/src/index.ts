@@ -12,3 +12,4 @@ export * from "./audit-verify.ts";
 export * from "./audit-checkpoint.ts";
 export * from "./secret-vault.ts";
 export * from "./file-scan.ts";
+export * from "./session-only-store.ts";

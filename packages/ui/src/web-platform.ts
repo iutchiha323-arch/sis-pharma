@@ -27,6 +27,15 @@ export function capabilitiesOf(platform: AppPlatform | null): Capabilities {
   return platform === null ? NONE : CAPABILITIES[platform];
 }
 
+/** Where the session token may live (task 3.16.3). `memory_only`: gone when the page is reloaded or closed. */
+export type SessionTokenHome = "device_secret_store" | "memory_only" | "none";
+
+/** A platform without a device secret store keeps the token in memory only; an unknown platform keeps none. */
+export function sessionTokenHome(platform: AppPlatform | null): SessionTokenHome {
+  if (platform === null) return "none";
+  return capabilitiesOf(platform).deviceSecretStore ? "device_secret_store" : "memory_only";
+}
+
 /** True when the screens must show the limits: the platform cannot keep the data or the secrets protected on the device. */
 export function needsLimitNotice(platform: AppPlatform | null): boolean {
   const c = capabilitiesOf(platform);
@@ -37,6 +46,7 @@ const AR = Object.freeze({
   title: "قيود نسخة الويب",
   noEncryption: "لا تُشفَّر بيانات هذه النسخة داخل المتصفح.",
   noSecretStore: "لا يوجد في المتصفح مخزن آمن للمفاتيح والأسرار.",
+  sessionEnds: "تنتهي الجلسة عند إغلاق الصفحة أو إعادة تحميلها، فتسجّل الدخول من جديد.",
   sharedBrowser: "من يستطيع فتح هذا المتصفح على هذا الجهاز قد يصل إلى البيانات المحفوظة فيه.",
   advice: "لا تستخدم هذه النسخة على جهاز لا تثق به.",
   unsupported: "هذا النظام غير مدعوم في التطبيق.",
@@ -45,6 +55,7 @@ const EN: Readonly<Record<keyof typeof AR, string>> = Object.freeze({
   title: "Web version limits",
   noEncryption: "The data of this version is not encrypted inside the browser.",
   noSecretStore: "The browser has no secure store for keys and secrets.",
+  sessionEnds: "The session ends when the page is closed or reloaded, so you sign in again.",
   sharedBrowser: "Anyone who can open this browser on this device may reach the data saved in it.",
   advice: "Do not use this version on a device you do not trust.",
   unsupported: "This system is not supported by the app.",
@@ -65,6 +76,7 @@ export function webLimitLines(platform: AppPlatform | null, language: string): r
   const lines: string[] = [];
   if (!c.encryptedDatabase) lines.push(words.noEncryption);
   if (!c.deviceSecretStore) lines.push(words.noSecretStore);
+  if (sessionTokenHome(platform) === "memory_only") lines.push(words.sessionEnds);
   if (lines.length > 0) lines.push(words.sharedBrowser, words.advice);
   return lines;
 }

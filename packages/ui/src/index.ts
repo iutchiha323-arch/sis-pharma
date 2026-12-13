@@ -20,3 +20,4 @@ export * from "./i18n-auth.ts";
 export * from "./i18n-states.ts";
 export * from "./language-preference.ts";
 export * from "./web-platform.ts";
+export * from "./web-preferences.ts";
