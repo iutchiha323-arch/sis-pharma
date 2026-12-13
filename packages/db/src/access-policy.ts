@@ -123,6 +123,12 @@ export const ACCESS_POLICY: ReadonlyMap<string, TablePolicy> = new Map<string, T
   ["purchase_items", { read: ["purchases.view"], write: ["purchases.create", "purchases.receive", "purchases.void"] }],
   ["purchase_returns", { read: ["purchases.view", "purchases.return"], write: ["purchases.return"] }],
   ["purchase_return_items", { read: ["purchases.view", "purchases.return"], write: ["purchases.return"] }],
+  // Purchase requests and orders (4.16.1): the tables exist, but no user may touch them yet (system only).
+  // Real permissions are decided in 4.16.2, with the storage layer.
+  ["purchase_requests", {}],
+  ["purchase_request_items", {}],
+  ["purchase_orders", {}],
+  ["purchase_order_items", {}],
 ]);
 
 export const isList = (rule: PermissionList | WriteRule): rule is PermissionList => Array.isArray(rule);

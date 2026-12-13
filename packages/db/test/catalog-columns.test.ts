@@ -57,7 +57,7 @@ test("upgrading from version 4 keeps existing entries, makes them active and bac
   raw.prepare(`INSERT INTO medicine_catalog_entries (id, brand_name, generic_name, barcode, source, created_at, updated_at) VALUES (?,?,?,?,?,5,5)`)
     .run(ID1, "AbC Brand", "Gen Name", "6221234", "manual");
   addEntry(raw, ID2, { brand: "Solo" }); // no optional fields: the backfill must not turn into NULL
-  assert.deepEqual(await migrate(db, migrations), [5]);
+  assert.deepEqual(await migrate(db, migrations.slice(0, 5)), [5]); // later migrations are tested in their own files
   const a = one(raw, "SELECT brand_name, status, row_version, search_text, created_at FROM medicine_catalog_entries WHERE id = ?", ID1);
   assert.equal(a["brand_name"], "AbC Brand");
   assert.equal(a["status"], "active");
@@ -111,7 +111,7 @@ test("an inactive entry stays in the table and can be read", async () => {
 
 test("rollback to 4 drops the new columns, indexes and triggers and keeps every entry", async () => {
   const { raw, db } = open();
-  await migrate(db, migrations);
+  await migrate(db, migrations.slice(0, 5)); // this file is about 0005, so it stops there
   addEntry(raw, ID1, { brand: "Keep Me", barcode: "123" });
   await rollbackTo(db, migrations, 4);
   assert.equal(await currentVersion(db, migrations), 4);
@@ -120,12 +120,12 @@ test("rollback to 4 drops the new columns, indexes and triggers and keeps every 
   assert.deepEqual(names(raw, "trigger"), []);
   assert.equal(one(raw, "SELECT brand_name FROM medicine_catalog_entries WHERE id = ?", ID1)["brand_name"], "Keep Me");
   assert.equal(raw.prepare("SELECT 1 FROM sqlite_temp_schema WHERE name = '_catalog_down_guard'").get(), undefined);
-  assert.deepEqual(await migrate(db, migrations), [5]); // and it can be applied again
+  assert.deepEqual(await migrate(db, migrations.slice(0, 5)), [5]); // and it can be applied again
 });
 
 test("rollback is refused, and changes nothing, while an entry is inactive", async () => {
   const { raw, db } = open();
-  await migrate(db, migrations);
+  await migrate(db, migrations.slice(0, 5));
   addEntry(raw, ID1);
   raw.prepare("UPDATE medicine_catalog_entries SET status = 'inactive' WHERE id = ?").run(ID1);
   await assert.rejects(rollbackTo(db, migrations, 4));
