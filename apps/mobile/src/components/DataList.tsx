@@ -278,7 +278,7 @@ export function DataList<Row>({ columns, rows, keyOf, onPressRow, initialSort = 
       keyExtractor={keyOf}
       renderItem={({ item, index }) => renderRow(item, index)}
       ListHeaderComponent={head}
-      ItemSeparatorComponent={kind === "cards" ? CardGap : null}
+      ItemSeparatorComponent={kind === "cards" ? CardGap : undefined}
       initialNumToRender={LIST_RENDER.initialNumToRender}
       maxToRenderPerBatch={LIST_RENDER.maxToRenderPerBatch}
       windowSize={LIST_RENDER.windowSize}
