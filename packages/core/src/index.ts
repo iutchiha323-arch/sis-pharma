@@ -23,3 +23,4 @@ export * from "./suppliers.ts";
 export * from "./customers.ts";
 export * from "./stock.ts";
 export * from "./batches.ts";
+export * from "./stock-adjust.ts";
