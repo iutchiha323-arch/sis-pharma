@@ -16,6 +16,7 @@ import { DashboardScreen } from "./DashboardScreen";
 import { DrugCatalogScreen } from "./DrugCatalogScreen";
 import { NavShell } from "./components/NavShell";
 import { ProductsScreen } from "./ProductsScreen";
+import { StockSection } from "./StockSection";
 import { NoticeCard } from "./auth/Notice";
 import { FeedbackPreview } from "./FeedbackPreview";
 import { StatesPreview } from "./StatesPreview";
@@ -91,7 +92,10 @@ export function SignedInScreen({ storage, displayName, onSignedOut }: SignedInSc
       </>
       ) : null}
       {section === "products" ? (
+      <>
       <ProductsScreen storage={storage} />
+      <StockSection storage={storage} />
+      </>
       ) : null}
       {section === "drugs" ? (
       <DrugCatalogScreen storage={storage} />
