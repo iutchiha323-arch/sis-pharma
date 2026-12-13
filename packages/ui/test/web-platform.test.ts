@@ -90,3 +90,16 @@ test("only apps/mobile/src/platform.ts reads the platform from react-native", ()
     }
   }
 });
+
+test("task 3.16.5: the web notice says the data may be cleared and that one window may hold it; android and an unknown system do not get these lines", () => {
+  for (const lang of ["ar", "en"] as const) {
+    const words = webLimitWords(lang);
+    const lines = webLimitLines("web", lang);
+    assert.ok(lines.includes(words.erasable), `${lang}.erasable`);
+    assert.ok(lines.includes(words.oneWindow), `${lang}.oneWindow`);
+    assert.ok(lines.indexOf(words.erasable) < lines.indexOf(words.sharedBrowser), "before the closing lines");
+    assert.equal(lines.at(-1), words.advice);
+    assert.ok(!webLimitLines(null, lang).includes(words.erasable));
+    assert.deepEqual(webLimitLines("android", lang), []);
+  }
+});

@@ -52,11 +52,14 @@ test("app.json asks for the Metro web bundler and a single page, and keeps the A
   assert.ok(JSON.stringify(app.plugins).includes("useSQLCipher"));
 });
 
-test("metro.config.js is Expo's default plus the wasm asset type, and nothing else", () => {
+test("metro.config.js is Expo's default plus the wasm asset type and the two isolation headers (3.16.5), and nothing else", () => {
   const code = read("apps/mobile/metro.config.js").replace(/\/\/.*$/gm, "");
   assert.match(code, /require\("expo\/metro-config"\)/);
   assert.match(code, /getDefaultConfig\(__dirname\)/);
   assert.match(code, /assetExts\.push\("wasm"\)/);
+  assert.match(code, /enhanceMiddleware/);
+  assert.match(code, /"Cross-Origin-Opener-Policy", "same-origin"/);
+  assert.match(code, /"Cross-Origin-Embedder-Policy", "require-corp"/);
   assert.match(code, /module\.exports = config;/);
   assert.doesNotMatch(code, /sourceExts|blockList|transformer|extraNodeModules|alias/);
 });

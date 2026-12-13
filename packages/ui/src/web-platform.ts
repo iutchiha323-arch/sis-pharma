@@ -47,6 +47,8 @@ const AR = Object.freeze({
   noEncryption: "لا تُشفَّر بيانات هذه النسخة داخل المتصفح.",
   noSecretStore: "لا يوجد في المتصفح مخزن آمن للمفاتيح والأسرار.",
   sessionEnds: "تنتهي الجلسة عند إغلاق الصفحة أو إعادة تحميلها، فتسجّل الدخول من جديد.",
+  erasable: "قد تُفقد بيانات هذه النسخة إذا مُسحت بيانات الموقع من المتصفح، فلا تعتمد عليها وحدها.",
+  oneWindow: "افتح التطبيق في نافذة واحدة فقط في كل مرة.",
   sharedBrowser: "من يستطيع فتح هذا المتصفح على هذا الجهاز قد يصل إلى البيانات المحفوظة فيه.",
   advice: "لا تستخدم هذه النسخة على جهاز لا تثق به.",
   unsupported: "هذا النظام غير مدعوم في التطبيق.",
@@ -56,6 +58,8 @@ const EN: Readonly<Record<keyof typeof AR, string>> = Object.freeze({
   noEncryption: "The data of this version is not encrypted inside the browser.",
   noSecretStore: "The browser has no secure store for keys and secrets.",
   sessionEnds: "The session ends when the page is closed or reloaded, so you sign in again.",
+  erasable: "The data of this version may be lost if the site data of the browser is cleared, so do not rely on it alone.",
+  oneWindow: "Open the app in one window or tab at a time.",
   sharedBrowser: "Anyone who can open this browser on this device may reach the data saved in it.",
   advice: "Do not use this version on a device you do not trust.",
   unsupported: "This system is not supported by the app.",
@@ -77,6 +81,8 @@ export function webLimitLines(platform: AppPlatform | null, language: string): r
   if (!c.encryptedDatabase) lines.push(words.noEncryption);
   if (!c.deviceSecretStore) lines.push(words.noSecretStore);
   if (sessionTokenHome(platform) === "memory_only") lines.push(words.sessionEnds);
+  // Task 3.16.5: the web keeps its data in the browser (SQLite WASM), which the browser or the person may clear, and one page at a time may hold it.
+  if (platform === "web") lines.push(words.erasable, words.oneWindow);
   if (lines.length > 0) lines.push(words.sharedBrowser, words.advice);
   return lines;
 }
