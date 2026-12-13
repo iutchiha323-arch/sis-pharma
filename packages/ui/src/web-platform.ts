@@ -5,6 +5,14 @@
 // it is its own platform. Task 3.18.4.4 connected its encrypted database and its key store, so it CAN provide both now (it is still a
 // preview that no real PC has run: the limits notice stays, see `needsLimitNotice`).
 
+/**
+ * Task 3.18.5. False until a real Windows PC passed the check list (docs/windows/REAL-PC-CHECK.md) and
+ * `node scripts/verify-windows-pc-report.mjs --record` wrote PASSED in docs/windows/REAL-PC-RESULT.json. That script is the only thing that
+ * turns it on, and scripts/test/windows-real-pc.test.mjs fails if the flag and the record disagree. It changes ONE line of the notice
+ * (the database line); the notice itself stays for Windows. Keep the line below exactly as it is: the script finds it by its text.
+ */
+export const WINDOWS_REAL_PC_CHECKED = false;
+
 export const APP_PLATFORMS = Object.freeze(["android", "web", "windows"] as const);
 export type AppPlatform = (typeof APP_PLATFORMS)[number];
 
@@ -93,6 +101,7 @@ const AR = Object.freeze({
   windowsPreview: "هذه نسخة أولية لتجربة الشاشات فقط، فلا تستعملها لبيانات صيدلية حقيقية.",
   windowsDatabase: "قاعدة البيانات مشفّرة بـ SQLCipher ومفتاحها في مدير بيانات اعتماد ويندوز، لكن هذا لم يُفحص على جهاز ويندوز حقيقي بعد.",
   windowsSecretStore: "الجلسة ومفتاح التدقيق محفوظان في مدير بيانات اعتماد ويندوز، وهو لا يحميهما من برنامج آخر يعمل بحساب ويندوز نفسه ولا من مدير النظام.",
+  windowsDatabaseChecked: "قاعدة البيانات مشفّرة بـ SQLCipher ومفتاحها في مدير بيانات اعتماد ويندوز، وقد فُحص هذا على جهاز ويندوز حقيقي واحد، وهذا لا يضمنه لكل جهاز.",
   windowsNoBackup: "لا توجد نسخة احتياطية لمفتاح القاعدة: إن حُذف من ويندوز وبقي ملف القاعدة فلن تُفتح البيانات.",
   windowsSession: "تبقى الجلسة بعد إغلاق التطبيق حتى تسجّل الخروج أو تنتهي مدة الخمول.",
 });
@@ -110,6 +119,7 @@ const EN: Readonly<Record<keyof typeof AR, string>> = Object.freeze({
   windowsPreview: "This is a first preview to try the screens only. Do not use it for real pharmacy data.",
   windowsDatabase: "The database uses SQLCipher encryption with its key in Windows Credential Manager, but this was not checked on a real Windows PC yet.",
   windowsSecretStore: "The session and the audit key are kept in Windows Credential Manager, which does not protect them from another program run by the same Windows user or from an administrator.",
+  windowsDatabaseChecked: "The database uses SQLCipher encryption with its key in Windows Credential Manager. This was checked on one real Windows PC; it is not a promise for every PC.",
   windowsNoBackup: "The database key has no backup: if it is deleted from Windows while the database file stays, the data cannot be opened.",
   windowsSession: "The session stays after the app is closed until you sign out or the idle time ends.",
 });
@@ -126,7 +136,7 @@ export function webLimitLines(platform: AppPlatform | null, language: string): r
   const words = webLimitWords(language);
   if (platform === null) return [words.unsupported];
   // Task 3.18.1: the Windows app is not a browser, so it has its own lines (no "browser" wording, no web-only lines).
-  if (platform === "windows") return [words.windowsPreview, words.windowsDatabase, words.windowsSecretStore, words.windowsNoBackup, words.windowsSession];
+  if (platform === "windows") return [words.windowsPreview, WINDOWS_REAL_PC_CHECKED ? words.windowsDatabaseChecked : words.windowsDatabase, words.windowsSecretStore, words.windowsNoBackup, words.windowsSession];
   const c = capabilitiesOf(platform);
   const lines: string[] = [];
   if (!c.encryptedDatabase) lines.push(words.noEncryption);

@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "status": "not_run",
+  "note": "No real Windows PC has been checked yet. The limits notice keeps the wording that says it was not checked. Follow docs/windows/REAL-PC-CHECK.md.",
+  "coverage": {
+    "windows11": false,
+    "windows10": false,
+    "oldWindows10": false
+  },
+  "runs": []
+}

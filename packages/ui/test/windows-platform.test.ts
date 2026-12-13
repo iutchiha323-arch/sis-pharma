@@ -2,7 +2,7 @@
 // Task 3.18.4.4: its encrypted database and key store are connected, so it CAN provide them; it is still a preview that no PC has run, and says so.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { APP_PLATFORMS, CAPABILITY_NAMES, capabilitiesOf, needsLimitNotice, platformFromOs, sessionTokenHome, webLimitLines, webLimitWords, windowsShellOf } from "../src/index.ts";
+import { APP_PLATFORMS, CAPABILITY_NAMES, WINDOWS_REAL_PC_CHECKED, capabilitiesOf, needsLimitNotice, platformFromOs, sessionTokenHome, webLimitLines, webLimitWords, windowsShellOf } from "../src/index.ts";
 
 test("windowsShellOf is true only for an object that Tauri marked, and never throws", () => {
   assert.equal(windowsShellOf({ __TAURI_INTERNALS__: {} }), true);
@@ -35,7 +35,8 @@ test("the windows lines exist in both languages, say it is a preview, never ment
   for (const lang of ["ar", "en"] as const) {
     const words = webLimitWords(lang);
     const lines = webLimitLines("windows", lang);
-    assert.deepEqual(lines, [words.windowsPreview, words.windowsDatabase, words.windowsSecretStore, words.windowsNoBackup, words.windowsSession]);
+    // Task 3.18.5: the database line depends on the real PC flag (false until a PASSED run is recorded).
+    assert.deepEqual(lines, [words.windowsPreview, WINDOWS_REAL_PC_CHECKED ? words.windowsDatabaseChecked : words.windowsDatabase, words.windowsSecretStore, words.windowsNoBackup, words.windowsSession]);
     for (const line of lines) {
       assert.ok(line.trim() !== "");
       assert.doesNotMatch(line, lang === "ar" ? /متصفح|الويب/ : /browser|web/i);

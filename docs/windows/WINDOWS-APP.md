@@ -9,7 +9,7 @@ Why split: the Windows app needs a Rust database layer, a Windows key store and 
 | 3.18.2 | Rust commands: open, exec, query, run, close on the SQLCipher database (reusing `cipher-check`) with tests | code complete; Rust tests written, run by the owner in Codespaces; not built on Windows |
 | 3.18.3 | Key storage in Windows Credential Manager (Rust crate to review for license), a key never leaves Rust | code complete; Rust tests written, run by the owner in Codespaces (in-memory store) and on the Windows runner (real Credential Manager); not built on Windows |
 | 3.18.4 | TypeScript `SqlDriver` and secret vault that call the Rust commands; Argon2id engine decision; sign-in on Windows | split in four (3.18.4.1 to 3.18.4.4): all four code complete; nothing ran in a Tauri window |
-| 3.18.5 | Real PC check list result, WebView2 on old Windows 10, update of the limits notice | not started |
+| 3.18.5 | Real PC check list result, WebView2 on old Windows 10, update of the limits notice | check list, collector and verifier written; NO real PC checked yet (`docs/windows/REAL-PC-RESULT.json`: `not_run`) |
 
 ## What 3.18.1 contains
 - `apps/windows` (own Cargo workspace) with the crate `sis-windows-app`: one window, no command the page can call. At start it writes the SQLCipher version linked into the program in the window title (the line that run #1 of 3.17 never reported).
@@ -138,3 +138,18 @@ Why split: the Windows app needs a Rust database layer, a Windows key store and 
 - The key string is not wiped from memory after the open. Decision of 3.18.3: no `zeroize` crate for now (see "Not verified in 3.18.3").
 - The guard is text-based on purpose. It has no SQL parser; it refuses too much rather than too little.
 - `apps/windows/Cargo.lock` does not exist yet: download the artifact `windows-app-cargo-lock` after the first green run and commit it.
+
+## What 3.18.5 contains
+- The owner's check list: `docs/windows/REAL-PC-CHECK.md` (steps, what each gate proves, what it does not, the old Windows 10 case, what changes in the notice).
+- `scripts/windows-pc-check.ps1` (runs on the PC): reads the system, the WebView2 version, the program file (hash, signature state, downloaded mark), the database file (plain SQLite header, readable SQL text in the file and its -wal and -journal files) and the NAMES of the Credential Manager entries. It writes one JSON report. It starts nothing, asks nothing, uses no network, reads no secret value and changes nothing.
+- `scripts/verify-windows-pc-report.mjs` (runs in Codespaces): decides PASSED or NOT PASSED from the report and from what the owner saw (window opened, title with the SQLCipher version, sign-in, second start, password check time). A server or a CI runner can never pass. With `--record` it writes `docs/windows/REAL-PC-RESULT.json` (failed runs are kept) and, only on PASSED, turns `WINDOWS_REAL_PC_CHECKED` on.
+- The notice (`packages/ui/src/web-platform.ts`): the flag `WINDOWS_REAL_PC_CHECKED` is `false`. While it is false the database line still says it was not checked on a real Windows PC. When a PASSED run is recorded, only that line changes (it says it was checked on one real PC and is not a promise for every PC). The notice stays for Windows: the preview, Credential Manager, key backup and session lines remain true.
+- Tests: `scripts/test/windows-real-pc.test.mjs` (collector text rules, verifier decisions on made-up reports, record rules, the flag agrees with the record) and `packages/ui/test/windows-real-pc-notice.test.ts`.
+
+## Not verified in 3.18.5 (said plainly)
+- NO real PC has been checked. Nothing in this task ran PowerShell, the app, WebView2 or Credential Manager. The collector was written to Windows PowerShell 5.1 rules and read carefully, but it was NOT run on Windows by the session that wrote it: report its first error if there is one.
+- The Credential Manager target names the collector searches for (`database-key-v1`, `secret-v1.`, and the service name `SIS PHARMA`) come from the Rust code and the `keyring` crate's naming; they were not seen in a real `cmdkey /list`. If the first real run lists nothing, compare the real names first.
+- The old Windows 10 case is not covered until a PASSED run was made on a build older than 19041. The record says so in `coverage.oldWindows10`.
+- A pass shows one PC; it is not a promise for every PC, and it does not show that data cannot be read from memory, logs or temporary files (the scan reads the database files only).
+- The password check time is the owner's stopwatch number, not a measurement by the program. Over 3 seconds is a note, and a Web Worker or a Rust command would be decided later with that number.
+- The program is unsigned (SmartScreen may warn). Signing and the installer belong to 12.6.
