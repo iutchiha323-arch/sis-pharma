@@ -1,4 +1,4 @@
-// Task 4.5. The add and edit product form. The core checks every field and the permissions again and saves in one transaction.
+// Task 4.5. The add and edit product form (task 4.6 adds the units and barcodes section for an existing product). The core checks every field and the permissions again and saves in one transaction.
 // The purchase price field exists only for a person who holds `products.view_cost`; for everyone else it is never shown, read or sent.
 import { useState } from "react";
 import { View } from "react-native";
@@ -11,6 +11,7 @@ import { NoticeCard } from "./auth/Notice";
 import { Button } from "./components/Button";
 import { CardText } from "./components/Card";
 import { TextField } from "./components/TextField";
+import { ProductUnitsSection } from "./ProductUnitsSection";
 import { useLanguage } from "./language";
 import { getCurrentSession } from "./session";
 
@@ -103,6 +104,7 @@ export function ProductForm({ storage, product, categories, costVisible, onSaved
         <Button label={product.status === "active" ? words.disable : words.enable} variant="secondary" disabled={busy}
           onPress={() => { void toggleStatus(); }} fullWidth />
       ) : null}
+      {product !== null ? <ProductUnitsSection key={product.id} storage={storage} productId={product.id} /> : null}
       <Button label={words.cancel} variant="secondary" disabled={busy} onPress={onCancel} fullWidth />
     </View>
   );
