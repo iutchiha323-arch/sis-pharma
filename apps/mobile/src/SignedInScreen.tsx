@@ -6,6 +6,7 @@ import { DEFAULT_LANGUAGE, layout, space, textStyles, writingDirectionFor, type 
 import type { Storage } from "@sis/db";
 import { Button } from "./components/Button";
 import { Card, CardText } from "./components/Card";
+import { DashboardScreen } from "./DashboardScreen";
 import { NavShell } from "./components/NavShell";
 import { NoticeCard } from "./auth/Notice";
 import { FeedbackPreview } from "./FeedbackPreview";
@@ -65,10 +66,7 @@ export function SignedInScreen({ storage, displayName, onSignedOut }: SignedInSc
     <ScrollView key={section} style={styles.page} contentContainerStyle={styles.content}>
       <Text style={styles.title}>SIS PHARMA</Text>
       {section === "home" ? (
-      <Card status="success">
-        <CardText role="label">{displayName === null ? "تم تسجيل الدخول." : `تم تسجيل الدخول: ${displayName}`}</CardText>
-        <CardText role="bodySmall">هذه شاشة مؤقتة. لوحة التحكم الحقيقية تأتي في المهمة 3.14.</CardText>
-      </Card>
+      <DashboardScreen displayName={displayName} />
       ) : null}
       {section === "settings" ? (
       <>

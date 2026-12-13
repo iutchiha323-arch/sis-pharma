@@ -246,3 +246,7 @@ Known limits of 2.8.3.1, by design: removal from the END of the chain is not det
 - `packages/ui/src/navigation.ts` decides: bottom bar under 600 wide, side rail from 600. Android back returns to home. No navigation library.
 - App: `apps/mobile/src/components/NavShell.tsx`. Only existing sections are listed; later tasks add entries to `NAV_ITEMS` when their screens exist.
 - Device check: phone shows a bottom bar above the system buttons; tablet or turned phone shows a rail on the right; back goes home; four modes readable.
+
+## Stage 3.14 - dashboard skeleton (NOT VERIFIED ON DEVICE)
+- `packages/ui/src/dashboard.ts` and `apps/mobile/src/DashboardScreen.tsx`: four tiles and two panels, no figures (4.27, 4.28).
+- The temporary preview cards stay under their own section until the device checks of 3.9-3.12 are done; removing them is still open.
