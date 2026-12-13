@@ -1,13 +1,14 @@
-// Task 4.4. The product list and search. The storage layer checks `products.view` on every read.
+// Task 4.4 (list and search) and 4.5 (add and edit). The storage layer checks `products.view` on every read and `products.manage` on every write.
 import { useCallback, useEffect, useState } from "react";
-import { searchProducts, type ProductPage, type ProductSummary } from "@sis/core";
+import { getProductForEdit, listCategories, searchProducts, type Category, type ProductDetail, type ProductPage, type ProductSummary } from "@sis/core";
 import type { Storage } from "@sis/db";
-import { errorCodeOf, productWords, type ColumnDef } from "@sis/ui";
+import { errorCodeOf, productFormWords, productWords, type ColumnDef } from "@sis/ui";
 import { NoticeCard } from "./auth/Notice";
 import { Button } from "./components/Button";
 import { Card, CardText } from "./components/Card";
 import { DataList } from "./components/DataList";
 import { TextField } from "./components/TextField";
+import { ProductForm } from "./ProductForm";
 import { useLanguage } from "./language";
 import { getCurrentSession } from "./session";
 
@@ -15,16 +16,65 @@ type State =
   | { readonly name: "loading" | "failed" | "forbidden" }
   | { readonly name: "ready"; readonly page: ProductPage; readonly query: string };
 
+/** `closed`; `loading` while the product and the categories are read; `open` with `product: null` for a new product. */
+type Editor =
+  | { readonly name: "closed" | "loading" }
+  | { readonly name: "failed"; readonly code: string }
+  | { readonly name: "open"; readonly product: ProductDetail | null; readonly categories: readonly Category[]; readonly costVisible: boolean };
+
 const STEP = 50;
 const WAIT_MS = 300; // search after the typing pauses
 
 export function ProductsScreen({ storage }: { readonly storage: Storage }) {
-  const words = productWords(useLanguage().language);
+  const { language } = useLanguage();
+  const words = productWords(language);
+  const formWords = productFormWords(language);
   const [query, setQuery] = useState("");
   const [limit, setLimit] = useState(STEP);
   const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState<State>({ name: "loading" });
+  const [canManage, setCanManage] = useState(false);
+  const [editor, setEditor] = useState<Editor>({ name: "closed" });
+  const [saved, setSaved] = useState<"added" | "updated" | null>(null);
   const retry = useCallback(() => { setState({ name: "loading" }); setAttempt((n) => n + 1); }, []);
+
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const check = await getCurrentSession(storage);
+        if (!check.ok) return;
+        const granted = await storage.permissionsOf(check.session.pharmacyId, check.session.userId);
+        if (active) setCanManage(granted.has("products.manage"));
+      } catch {
+        if (active) setCanManage(false); // no button rather than a button that cannot work
+      }
+    })();
+    return () => { active = false; };
+  }, [storage, attempt]);
+
+  async function openEditor(productId: string | null): Promise<void> {
+    setSaved(null);
+    setEditor({ name: "loading" });
+    try {
+      const check = await getCurrentSession(storage);
+      if (!check.ok) return setEditor({ name: "failed", code: "forbidden" });
+      const scope = { pharmacyId: check.session.pharmacyId, userId: check.session.userId };
+      const granted = await storage.permissionsOf(scope.pharmacyId, scope.userId);
+      if (!granted.has("products.manage")) return setEditor({ name: "failed", code: "forbidden" });
+      const categories = await listCategories(storage, scope);
+      const product = productId === null ? null : await getProductForEdit(storage, scope, productId);
+      setEditor({ name: "open", product, categories, costVisible: granted.has("products.view_cost") });
+    } catch (error) {
+      setEditor({ name: "failed", code: errorCodeOf(error) ?? "failed" }); // fixed words only
+    }
+  }
+
+  function finished(): void {
+    setSaved(editor.name === "open" && editor.product === null ? "added" : "updated");
+    setEditor({ name: "closed" });
+    retry();
+  }
 
   useEffect(() => {
     let active = true; // an older, slower search must not replace a newer one
@@ -58,6 +108,19 @@ export function ProductsScreen({ storage }: { readonly storage: Storage }) {
       {state.name === "forbidden" ? <NoticeCard notice={{ status: "danger", text: words.forbidden }} /> : (
         <TextField label={words.search} value={query} onChangeText={(text) => { setQuery(text); setLimit(STEP); }} />
       )}
+      {saved !== null ? <NoticeCard notice={{ status: "success", text: saved === "added" ? formWords.added : formWords.updated }} /> : null}
+      {canManage && editor.name === "closed" ? <Button label={formWords.open} variant="secondary" onPress={() => { void openEditor(null); }} fullWidth /> : null}
+      {editor.name === "loading" ? <CardText role="bodySmall">{formWords.loading}</CardText> : null}
+      {editor.name === "failed" ? (
+        <>
+          <NoticeCard notice={{ status: "danger", text: editor.code === "forbidden" ? (formWords.errors["forbidden"] ?? formWords.loadFailed) : formWords.loadFailed }} />
+          <Button label={formWords.cancel} variant="secondary" onPress={() => setEditor({ name: "closed" })} fullWidth />
+        </>
+      ) : null}
+      {editor.name === "open" ? (
+        <ProductForm key={editor.product?.id ?? "new"} storage={storage} product={editor.product} categories={editor.categories}
+          costVisible={editor.costVisible} onSaved={finished} onCancel={() => setEditor({ name: "closed" })} />
+      ) : null}
       {state.name === "loading" ? <CardText role="bodySmall">{words.loading}</CardText> : null}
       {state.name === "failed" ? (
         <>
@@ -66,7 +129,8 @@ export function ProductsScreen({ storage }: { readonly storage: Storage }) {
         </>
       ) : null}
       {state.name === "ready" && state.page.total === 0 ? <CardText role="bodySmall">{state.query.trim() === "" ? words.empty : words.noMatch}</CardText> : null}
-      {state.name === "ready" && state.page.total > 0 ? <DataList embedded columns={columns} rows={state.page.items} keyOf={(p) => p.id} /> : null}
+      {state.name === "ready" && state.page.total > 0 ? <DataList embedded columns={columns} rows={state.page.items} keyOf={(p) => p.id}
+        onPressRow={canManage ? (p) => { void openEditor(p.id); } : undefined} /> : null}
       {state.name === "ready" && state.page.total > state.page.items.length ? (
         <Button label={words.more} variant="secondary" onPress={() => setLimit((n) => n + STEP)} fullWidth />
       ) : null}

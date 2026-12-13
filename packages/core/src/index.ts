@@ -14,3 +14,4 @@ export * from "./sha256.ts";
 export * from "./hmac.ts";
 export * from "./categories.ts";
 export * from "./products.ts";
+export * from "./product-manage.ts";
