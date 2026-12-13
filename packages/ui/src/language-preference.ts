@@ -38,6 +38,10 @@ const AR = Object.freeze({
   welcome: "أهلاً بك",
   signOut: "تسجيل الخروج",
   signOutFailed: "تعذّر تسجيل الخروج. حاول مرة أخرى.",
+  checkTitle: "فحص تشفير قاعدة البيانات",
+  checkDevBuild: "⚠️ نسخة تطوير: لا تُعتمد النتيجة",
+  checkReleaseBuild: "نسخة إنتاج",
+  checkRun: "تشغيل الفحص على هذا الجهاز",
 });
 const EN: Readonly<Record<keyof typeof AR, string>> = Object.freeze({
   switchTo: "العربية",
@@ -49,6 +53,10 @@ const EN: Readonly<Record<keyof typeof AR, string>> = Object.freeze({
   welcome: "Welcome",
   signOut: "Sign out",
   signOutFailed: "Could not sign out. Try again.",
+  checkTitle: "Database encryption check",
+  checkDevBuild: "⚠️ Development build: do not rely on the result",
+  checkReleaseBuild: "Release build",
+  checkRun: "Run the check on this device",
 });
 
 export function shellWords(language: string): Readonly<Record<keyof typeof AR, string>> {

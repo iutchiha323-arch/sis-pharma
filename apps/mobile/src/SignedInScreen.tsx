@@ -90,9 +90,9 @@ export function SignedInScreen({ storage, displayName, onSignedOut }: SignedInSc
       {section === "settings" ? (
       <>
       <Card>
-        <CardText role="label">فحص تشفير قاعدة البيانات</CardText>
-        <CardText role="bodySmall">{__DEV__ ? "⚠️ نسخة تطوير: لا تُعتمد النتيجة" : "نسخة إنتاج"}</CardText>
-        <Button label="تشغيل الفحص على هذا الجهاز" onPress={() => { void check(); }} variant="ghost" loading={checking} fullWidth />
+        <CardText role="label">{shell.checkTitle}</CardText>
+        <CardText role="bodySmall">{__DEV__ ? shell.checkDevBuild : shell.checkReleaseBuild}</CardText>
+        <Button label={shell.checkRun} onPress={() => { void check(); }} variant="ghost" loading={checking} fullWidth />
       </Card>
       {checks === null ? null : (
         <View style={{ gap: layout.itemGap }}>
