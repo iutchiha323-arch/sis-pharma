@@ -2,10 +2,11 @@
 // and keeps the on-device security check reachable for task 3.7. The check runs only when asked, never on its own at start.
 import { useState } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
-import { DEFAULT_LANGUAGE, layout, space, textStyles, writingDirectionFor, type ColorTokens } from "@sis/ui";
+import { DEFAULT_LANGUAGE, layout, space, textStyles, writingDirectionFor, type ColorTokens, type NavId } from "@sis/ui";
 import type { Storage } from "@sis/db";
 import { Button } from "./components/Button";
 import { Card, CardText } from "./components/Card";
+import { NavShell } from "./components/NavShell";
 import { NoticeCard } from "./auth/Notice";
 import { FeedbackPreview } from "./FeedbackPreview";
 import { StatesPreview } from "./StatesPreview";
@@ -38,6 +39,8 @@ export function SignedInScreen({ storage, displayName, onSignedOut }: SignedInSc
   const [checks, setChecks] = useState<Check[] | null>(null);
   const [checking, setChecking] = useState(false);
 
+  const [section, setSection] = useState<NavId>("home");
+
   async function leave(): Promise<void> {
     if (leaving) return;
     setLeaving(true);
@@ -58,19 +61,32 @@ export function SignedInScreen({ storage, displayName, onSignedOut }: SignedInSc
   }
 
   return (
-    <ScrollView style={styles.page} contentContainerStyle={styles.content}>
+    <NavShell active={section} onSelect={setSection}>
+    <ScrollView key={section} style={styles.page} contentContainerStyle={styles.content}>
       <Text style={styles.title}>SIS PHARMA</Text>
+      {section === "home" ? (
       <Card status="success">
         <CardText role="label">{displayName === null ? "تم تسجيل الدخول." : `تم تسجيل الدخول: ${displayName}`}</CardText>
         <CardText role="bodySmall">هذه شاشة مؤقتة. لوحة التحكم الحقيقية تأتي في المهمة 3.14.</CardText>
       </Card>
+      ) : null}
+      {section === "settings" ? (
+      <>
       {leaveFailed ? <NoticeCard notice={{ status: "danger", text: "تعذّر تسجيل الخروج. حاول مرة أخرى." }} /> : null}
       <Button label="تسجيل الخروج" onPress={() => { void leave(); }} variant="secondary" loading={leaving} fullWidth />
       <ThemeSwitcher />
+      </>
+      ) : null}
+      {section === "previews" ? (
+      <>
       <FeedbackPreview />
       <StatesPreview />
       <ConnectionPreview />
       <ListsPreview />
+      </>
+      ) : null}
+      {section === "settings" ? (
+      <>
       <Card>
         <CardText role="label">فحص تشفير قاعدة البيانات</CardText>
         <CardText role="bodySmall">{__DEV__ ? "⚠️ نسخة تطوير: لا تُعتمد النتيجة" : "نسخة إنتاج"}</CardText>
@@ -83,6 +99,9 @@ export function SignedInScreen({ storage, displayName, onSignedOut }: SignedInSc
           ))}
         </View>
       )}
+      </>
+      ) : null}
     </ScrollView>
+    </NavShell>
   );
 }

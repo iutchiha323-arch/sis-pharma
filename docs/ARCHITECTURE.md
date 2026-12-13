@@ -241,3 +241,8 @@ Known limits of 2.8.3.1, by design: removal from the END of the chain is not det
 - TEMPORARY: `apps/mobile/src/ListsPreview.tsx`, removed with the temporary screen in 3.14.
 - Tests: `packages/ui/test/lists.test.ts` and `lists-usage.test.ts` (textual scan).
 - Device check list (owner): (1) a phone shows cards. (2) A tablet or a turned phone shows a table with 3 columns. (3) 9 columns fall back to cards when too narrow. (4) Sort cycles ascending, descending, original. (5) The repeated key shows an error, not the list. (6) Text is readable in the four modes.
+
+## Stage 3.13 - phone and tablet navigation (NOT VERIFIED ON DEVICE)
+- `packages/ui/src/navigation.ts` decides: bottom bar under 600 wide, side rail from 600. Android back returns to home. No navigation library.
+- App: `apps/mobile/src/components/NavShell.tsx`. Only existing sections are listed; later tasks add entries to `NAV_ITEMS` when their screens exist.
+- Device check: phone shows a bottom bar above the system buttons; tablet or turned phone shows a rail on the right; back goes home; four modes readable.
