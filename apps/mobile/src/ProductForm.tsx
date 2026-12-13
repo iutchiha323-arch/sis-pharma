@@ -11,6 +11,7 @@ import { NoticeCard } from "./auth/Notice";
 import { Button } from "./components/Button";
 import { CardText } from "./components/Card";
 import { TextField } from "./components/TextField";
+import { ProductCatalogSection } from "./ProductCatalogSection";
 import { ProductUnitsSection } from "./ProductUnitsSection";
 import { useLanguage } from "./language";
 import { getCurrentSession } from "./session";
@@ -24,10 +25,12 @@ interface Props {
   /** Whether the person holds `products.view_cost`. */
   readonly costVisible: boolean;
   readonly onSaved: () => void;
+  /** The product changed without this form saving it (task 4.7.5: its catalog link): the screen reads it again so the next save quotes the new version. */
+  readonly onProductChanged: () => void;
   readonly onCancel: () => void;
 }
 
-export function ProductForm({ storage, product, categories, costVisible, onSaved, onCancel }: Props) {
+export function ProductForm({ storage, product, categories, costVisible, onSaved, onProductChanged, onCancel }: Props) {
   const words = productFormWords(useLanguage().language);
   const [values, setValues] = useState<ProductFormValues>(() => (product === null ? EMPTY_PRODUCT_FORM(costVisible) : productFormFrom(product)));
   const [problem, setProblem] = useState<string | null>(null);
@@ -105,6 +108,7 @@ export function ProductForm({ storage, product, categories, costVisible, onSaved
           onPress={() => { void toggleStatus(); }} fullWidth />
       ) : null}
       {product !== null ? <ProductUnitsSection key={product.id} storage={storage} productId={product.id} /> : null}
+      {product !== null ? <ProductCatalogSection key={`catalog-${product.id}`} storage={storage} productId={product.id} onChanged={onProductChanged} /> : null}
       <Button label={words.cancel} variant="secondary" disabled={busy} onPress={onCancel} fullWidth />
     </View>
   );

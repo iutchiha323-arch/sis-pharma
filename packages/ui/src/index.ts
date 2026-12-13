@@ -29,3 +29,5 @@ export * from "./categories.ts";
 export * from "./products.ts";
 export * from "./product-form.ts";
 export * from "./product-units-form.ts";
+export * from "./drug-catalog.ts";
+export * from "./drug-catalog-form.ts";

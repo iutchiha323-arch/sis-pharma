@@ -11,6 +11,7 @@ import { Card, CardText } from "./components/Card";
 import { CategoriesSection } from "./CategoriesSection";
 import { FormScroll } from "./components/FormScroll";
 import { DashboardScreen } from "./DashboardScreen";
+import { DrugCatalogScreen } from "./DrugCatalogScreen";
 import { NavShell } from "./components/NavShell";
 import { ProductsScreen } from "./ProductsScreen";
 import { NoticeCard } from "./auth/Notice";
@@ -87,6 +88,9 @@ export function SignedInScreen({ storage, displayName, onSignedOut }: SignedInSc
       ) : null}
       {section === "products" ? (
       <ProductsScreen storage={storage} />
+      ) : null}
+      {section === "drugs" ? (
+      <DrugCatalogScreen storage={storage} />
       ) : null}
       {section === "previews" ? (
       <>

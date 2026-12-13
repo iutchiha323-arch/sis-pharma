@@ -70,6 +70,21 @@ export function ProductsScreen({ storage }: { readonly storage: Storage }) {
     }
   }
 
+  /** The open product changed without the form saving it (its catalog link). Reads it again and keeps the form, with what was typed, open. */
+  async function refreshOpenProduct(): Promise<void> {
+    if (editor.name !== "open" || editor.product === null) return;
+    const { categories, costVisible } = editor;
+    const productId = editor.product.id;
+    try {
+      const check = await getCurrentSession(storage);
+      if (!check.ok) return;
+      const product = await getProductForEdit(storage, { pharmacyId: check.session.pharmacyId, userId: check.session.userId }, productId);
+      setEditor({ name: "open", product, categories, costVisible });
+    } catch {
+      // the form stays as it is: if its copy is stale, the next save says so (conflict) and saves nothing
+    }
+  }
+
   function finished(): void {
     setSaved(editor.name === "open" && editor.product === null ? "added" : "updated");
     setEditor({ name: "closed" });
@@ -119,7 +134,7 @@ export function ProductsScreen({ storage }: { readonly storage: Storage }) {
       ) : null}
       {editor.name === "open" ? (
         <ProductForm key={editor.product?.id ?? "new"} storage={storage} product={editor.product} categories={editor.categories}
-          costVisible={editor.costVisible} onSaved={finished} onCancel={() => setEditor({ name: "closed" })} />
+          costVisible={editor.costVisible} onSaved={finished} onProductChanged={() => { void refreshOpenProduct(); }} onCancel={() => setEditor({ name: "closed" })} />
       ) : null}
       {state.name === "loading" ? <CardText role="bodySmall">{words.loading}</CardText> : null}
       {state.name === "failed" ? (

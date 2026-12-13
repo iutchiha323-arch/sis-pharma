@@ -3,13 +3,14 @@ import { DASHBOARD_PANELS, DASHBOARD_TEXT, DASHBOARD_TILES } from "./dashboard.t
 import { NAV_ITEMS } from "./navigation.ts";
 import { DEFAULT_LANGUAGE, type AppLanguage } from "./rtl.ts";
 
-const [home, products, previews, settings] = NAV_ITEMS;
+const [home, products, drugs, previews, settings] = NAV_ITEMS;
 const [sales, purchases, lowStock, expiring] = DASHBOARD_TILES;
 const [alerts, chart] = DASHBOARD_PANELS;
 
 const AR = {
   "nav.home": home.label,
   "nav.products": products.label,
+  "nav.drugs": drugs.label,
   "nav.previews": previews.label,
   "nav.settings": settings.label,
   "dashboard.salesToday": sales.label,
@@ -27,6 +28,7 @@ export type MessageKey = keyof typeof AR;
 const EN: Readonly<Record<MessageKey, string>> = {
   "nav.home": "Home",
   "nav.products": "Products",
+  "nav.drugs": "Drug catalog",
   "nav.previews": "Previews",
   "nav.settings": "Settings",
   "dashboard.salesToday": "Today's sales",
