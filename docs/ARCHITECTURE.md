@@ -258,3 +258,13 @@ Known limits of 2.8.3.1, by design: removal from the END of the chain is not det
 - 3.15.4.1 done: language button, remembered choice and direction; sign-in, owner setup, navigation, dashboard and appearance use it. A direction change needs the app reopened.
 - 3.15.4.2 done: shared components (states, connectivity, lists, dialogs, notifications, password show/hide) follow the language.
 - 3.15.5 done: the encryption check card follows the language; a test keeps Arabic literals out of the real screens. Left Arabic on purpose: the temporary preview screens and the diagnostic result lines of `verify*.ts`. Not checked on a device.
+
+## Stage 3.16 - web version (IN PROGRESS, split into parts)
+- Why split: the web has no SQLCipher, no Keystore-backed secret store and no native Argon2id module, so each of the three needs its own decision, library review and test. Each part is one task in its own conversation, in this order.
+- 3.16.1 done: `packages/ui/src/web-platform.ts` (pure): `platformFromOs`, `capabilitiesOf` (what each platform CAN provide: encrypted database, device secret store, native password hashing, hardware back button), `needsLimitNotice` and the limits notice in both languages (`webLimitWords`, `webLimitLines`). `apps/mobile/src/platform.ts` is the only file that reads `Platform.OS`. No screen shows the notice yet (3.16.6). Tests: `packages/ui/test/web-platform.test.ts` (web provides nothing, an unknown system provides nothing, the notice never says the data is encrypted, only `platform.ts` reads the platform).
+- 3.16.2 not done: web build tooling (react-native-web, react-dom, @expo/metro-runtime reviewed in `docs/security/dependency-review.json`, `expo export --platform web` must succeed).
+- 3.16.3 not done: preferences (language, mode) on the web, and where a web session token may live. `expo-secure-store` has no web implementation, so the secret vault cannot be used there as it is.
+- 3.16.4 not done: an Argon2id engine for the web (library to be reviewed first, same rules as `docs/security/ARGON2ID-LIBRARY.md`).
+- 3.16.5 not done: web storage. OWNER DECISION NEEDED before it starts: SQLite WASM kept in the browser without encryption (with the notice), or no local data on the web and server only (stage 13). `docs/db/DATABASE-ARCHITECTURE.md` decision 4: no encryption is claimed on the web.
+- 3.16.6 not done: direction and focus rings for a keyboard and mouse, the notice on the sign-in screen, the web check list, final documentation.
+- Said plainly: nothing of the web runs yet. 3.16.1 only fixes the rules the next parts must obey. The Android build is not changed by it. Web and Windows stay NOT covered by the encryption check (3.7).
