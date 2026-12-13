@@ -20,3 +20,4 @@ export * from "./drug-catalog.ts";
 export * from "./drug-catalog-manage.ts";
 export * from "./product-catalog-link.ts";
 export * from "./suppliers.ts";
+export * from "./customers.ts";

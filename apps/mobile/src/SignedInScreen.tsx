@@ -10,6 +10,7 @@ import { Button } from "./components/Button";
 import { Card, CardText } from "./components/Card";
 import { CategoriesSection } from "./CategoriesSection";
 import { SuppliersSection } from "./SuppliersSection";
+import { CustomersSection } from "./CustomersSection";
 import { FormScroll } from "./components/FormScroll";
 import { DashboardScreen } from "./DashboardScreen";
 import { DrugCatalogScreen } from "./DrugCatalogScreen";
@@ -86,6 +87,7 @@ export function SignedInScreen({ storage, displayName, onSignedOut }: SignedInSc
       <UsersSection storage={storage} />
       <CategoriesSection storage={storage} />
       <SuppliersSection storage={storage} />
+      <CustomersSection storage={storage} />
       </>
       ) : null}
       {section === "products" ? (
