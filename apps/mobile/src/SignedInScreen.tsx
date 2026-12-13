@@ -1,5 +1,7 @@
 // The screen after sign-in. TEMPORARY: the real dashboard is task 3.14. It confirms who is in, offers sign-out (task 2.6.7),
 // and keeps the on-device security check reachable for task 3.7. The check runs only when asked, never on its own at start.
+import { shellWords } from "@sis/ui";
+import { LanguageSwitcher, useLanguage } from "./language";
 import { useState } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { DEFAULT_LANGUAGE, layout, space, textStyles, writingDirectionFor, type ColorTokens, type NavId } from "@sis/ui";
@@ -35,6 +37,7 @@ export interface SignedInScreenProps {
 
 export function SignedInScreen({ storage, displayName, onSignedOut }: SignedInScreenProps) {
   const styles = useThemedStyles(makeStyles);
+  const shell = shellWords(useLanguage().language);
   const [leaving, setLeaving] = useState(false);
   const [leaveFailed, setLeaveFailed] = useState(false);
   const [checks, setChecks] = useState<Check[] | null>(null);
@@ -70,9 +73,10 @@ export function SignedInScreen({ storage, displayName, onSignedOut }: SignedInSc
       ) : null}
       {section === "settings" ? (
       <>
-      {leaveFailed ? <NoticeCard notice={{ status: "danger", text: "تعذّر تسجيل الخروج. حاول مرة أخرى." }} /> : null}
-      <Button label="تسجيل الخروج" onPress={() => { void leave(); }} variant="secondary" loading={leaving} fullWidth />
+      {leaveFailed ? <NoticeCard notice={{ status: "danger", text: shell.signOutFailed }} /> : null}
+      <Button label={shell.signOut} onPress={() => { void leave(); }} variant="secondary" loading={leaving} fullWidth />
       <ThemeSwitcher />
+      <LanguageSwitcher />
       </>
       ) : null}
       {section === "previews" ? (

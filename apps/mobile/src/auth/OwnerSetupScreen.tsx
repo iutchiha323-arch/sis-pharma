@@ -2,10 +2,12 @@
 // The core checks every field again and stores everything in one transaction; here the fields are only pre-checked for quick feedback.
 // There is no default currency: the owner must choose one (the buttons only save typing).
 // After the account exists the owner is signed in at once; if that step fails for any reason the sign-in screen opens instead.
+import { useLanguage } from "../language";
+import { authWords } from "@sis/ui";
 import { useRef, useState } from "react";
 import { View } from "react-native";
 import {
-  AUTH_TEXT, OWNER_FIELD_ORDER, QUICK_CURRENCIES, UNAVAILABLE_NOTICE, errorCodeOf, firstInvalid, layout, ownerSetupFailureNotice, validateOwnerForm,
+  OWNER_FIELD_ORDER, QUICK_CURRENCIES, UNAVAILABLE_NOTICE, errorCodeOf, firstInvalid, layout, 
   type FieldErrors, type Notice, type OwnerField,
 } from "@sis/ui";
 import type { LoggedInUser } from "@sis/core";
@@ -26,6 +28,8 @@ export interface OwnerSetupScreenProps {
 }
 
 export function OwnerSetupScreen({ storage, onSignedIn, onGoToLogin }: OwnerSetupScreenProps) {
+  const { language } = useLanguage();
+  const words = authWords(language);
   const [form, setForm] = useState({ pharmacyName: "", currencyCode: "", displayName: "", username: "", password: "", confirmPassword: "" });
   const [errors, setErrors] = useState<FieldErrors<OwnerField>>({});
   const [busy, setBusy] = useState(false);
@@ -39,7 +43,7 @@ export function OwnerSetupScreen({ storage, onSignedIn, onGoToLogin }: OwnerSetu
 
   async function submit(): Promise<void> {
     if (busy) return;
-    const found = validateOwnerForm(form);
+    const found = words.ownerErrors(form);
     setErrors(found);
     setResult(null);
     const wrong = firstInvalid(found, OWNER_FIELD_ORDER);
@@ -52,8 +56,8 @@ export function OwnerSetupScreen({ storage, onSignedIn, onGoToLogin }: OwnerSetu
     } catch (error) {
       const code = errorCodeOf(error);
       setForm((f) => ({ ...f, password: "", confirmPassword: "" }));
-      if (code === "already_setup") { onGoToLogin(ownerSetupFailureNotice(code)); return; }
-      setResult(ownerSetupFailureNotice(code));
+      if (code === "already_setup") { onGoToLogin(words.ownerFailure(code)); return; }
+      setResult(words.ownerFailure(code));
       setBusy(false);
       return;
     }
@@ -65,16 +69,16 @@ export function OwnerSetupScreen({ storage, onSignedIn, onGoToLogin }: OwnerSetu
     } catch {
       setForm((f) => ({ ...f, password: "", confirmPassword: "" }));
     }
-    onGoToLogin({ status: "success", text: AUTH_TEXT.setupDone });
+    onGoToLogin({ status: "success", text: words.text.setupDone });
   }
 
   return (
-    <AuthLayout title={AUTH_TEXT.setupTitle} intro={AUTH_TEXT.setupIntro}>
+    <AuthLayout title={words.text.setupTitle} intro={words.text.setupIntro}>
       <NoticeCard notice={result} />
       <View style={{ gap: layout.itemGap }}>
-        <TextField label={AUTH_TEXT.pharmacyName} value={form.pharmacyName} onChangeText={set("pharmacyName")} error={errors.pharmacyName} disabled={busy}
+        <TextField label={words.text.pharmacyName} value={form.pharmacyName} onChangeText={set("pharmacyName")} error={errors.pharmacyName} disabled={busy}
           returnKeyType="next" inputRef={refs.pharmacyName} onSubmitEditing={next("currencyCode")} />
-        <TextField label={AUTH_TEXT.currency} value={form.currencyCode} onChangeText={(t) => set("currencyCode")(t.toUpperCase())} error={errors.currencyCode} disabled={busy}
+        <TextField label={words.text.currency} value={form.currencyCode} onChangeText={(t) => set("currencyCode")(t.toUpperCase())} error={errors.currencyCode} disabled={busy}
           contentLanguage="en" maxLength={3} returnKeyType="next" inputRef={refs.currencyCode} onSubmitEditing={next("displayName")} />
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: layout.itemGap }}>
           {QUICK_CURRENCIES.map((code) => (
@@ -82,17 +86,17 @@ export function OwnerSetupScreen({ storage, onSignedIn, onGoToLogin }: OwnerSetu
               disabled={busy} onPress={() => set("currencyCode")(code)} />
           ))}
         </View>
-        <TextField label={AUTH_TEXT.displayName} value={form.displayName} onChangeText={set("displayName")} error={errors.displayName} disabled={busy}
+        <TextField label={words.text.displayName} value={form.displayName} onChangeText={set("displayName")} error={errors.displayName} disabled={busy}
           returnKeyType="next" inputRef={refs.displayName} onSubmitEditing={next("username")} />
-        <TextField label={AUTH_TEXT.username} value={form.username} onChangeText={set("username")} error={errors.username} disabled={busy}
+        <TextField label={words.text.username} value={form.username} onChangeText={set("username")} error={errors.username} disabled={busy}
           contentLanguage="en" autoComplete="username" returnKeyType="next" inputRef={refs.username} onSubmitEditing={next("password")} />
-        <TextField label={AUTH_TEXT.password} value={form.password} onChangeText={set("password")} error={errors.password} disabled={busy} secure
+        <TextField label={words.text.password} value={form.password} onChangeText={set("password")} error={errors.password} disabled={busy} secure
           contentLanguage="en" autoComplete="new-password" returnKeyType="next" inputRef={refs.password} onSubmitEditing={next("confirmPassword")} />
-        <TextField label={AUTH_TEXT.confirmPassword} value={form.confirmPassword} onChangeText={set("confirmPassword")} error={errors.confirmPassword} disabled={busy} secure
+        <TextField label={words.text.confirmPassword} value={form.confirmPassword} onChangeText={set("confirmPassword")} error={errors.confirmPassword} disabled={busy} secure
           contentLanguage="en" autoComplete="new-password" returnKeyType="done" inputRef={refs.confirmPassword} onSubmitEditing={() => { void submit(); }} />
       </View>
-      <Card variant="muted" status="warning" elevation="none"><CardText role="bodySmall">{AUTH_TEXT.setupPasswordWarning}</CardText></Card>
-      <Button label={AUTH_TEXT.setupButton} onPress={() => { void submit(); }} loading={busy} size="large" fullWidth />
+      <Card variant="muted" status="warning" elevation="none"><CardText role="bodySmall">{words.text.setupPasswordWarning}</CardText></Card>
+      <Button label={words.text.setupButton} onPress={() => { void submit(); }} loading={busy} size="large" fullWidth />
     </AuthLayout>
   );
 }

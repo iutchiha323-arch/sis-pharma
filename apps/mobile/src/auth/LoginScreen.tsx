@@ -2,9 +2,11 @@
 // the Argon2id check and the session are all done there. This screen only collects, waits and explains the answer in words.
 // - The button is blocked while the check runs (the Argon2id work takes a moment), so a double tap cannot send two attempts.
 // - After any answer the password field is emptied. Nothing typed is ever written to a log or kept after the screen is left.
+import { useLanguage } from "../language";
+import { authWords } from "@sis/ui";
 import { useRef, useState } from "react";
 import { View } from "react-native";
-import { AUTH_TEXT, UNAVAILABLE_NOTICE, layout, loginFailureNotice, validateLoginForm, type FieldErrors, type Notice } from "@sis/ui";
+import { UNAVAILABLE_NOTICE, layout, type FieldErrors, type Notice } from "@sis/ui";
 import type { LoggedInUser } from "@sis/core";
 import type { Storage } from "@sis/db";
 import { Button } from "../components/Button";
@@ -21,6 +23,8 @@ export interface LoginScreenProps {
 }
 
 export function LoginScreen({ storage, notice, onSignedIn }: LoginScreenProps) {
+  const { language } = useLanguage();
+  const words = authWords(language);
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
@@ -31,7 +35,7 @@ export function LoginScreen({ storage, notice, onSignedIn }: LoginScreenProps) {
 
   async function submit(): Promise<void> {
     if (busy) return;
-    const found = validateLoginForm({ username, password });
+    const found = words.loginErrors({ username, password });
     setErrors(found);
     setResult(null);
     if (found.username !== undefined) { usernameRef.current?.focus(); return; }
@@ -41,30 +45,30 @@ export function LoginScreen({ storage, notice, onSignedIn }: LoginScreenProps) {
       const outcome = await signIn(storage, { username, password });
       setPassword("");
       if (outcome.ok) { onSignedIn(outcome.user); return; }
-      setResult(loginFailureNotice(outcome));
+      setResult(words.loginFailure(outcome));
     } catch {
       setPassword(""); // the reason is never shown or logged: it could carry what was typed
-      setResult(UNAVAILABLE_NOTICE);
+      setResult({ status: UNAVAILABLE_NOTICE.status, text: words.text.unavailable });
     }
     setBusy(false);
   }
 
   return (
-    <AuthLayout title={AUTH_TEXT.loginTitle} intro={AUTH_TEXT.loginIntro}>
+    <AuthLayout title={words.text.loginTitle} intro={words.text.loginIntro}>
       <NoticeCard notice={result ?? notice} />
       <View style={{ gap: layout.itemGap }}>
         <TextField
-          label={AUTH_TEXT.username} value={username} onChangeText={setUsername} error={errors.username} disabled={busy}
+          label={words.text.username} value={username} onChangeText={setUsername} error={errors.username} disabled={busy}
           contentLanguage="en" autoComplete="username" returnKeyType="next" inputRef={usernameRef}
           onSubmitEditing={() => passwordRef.current?.focus()}
         />
         <TextField
-          label={AUTH_TEXT.password} value={password} onChangeText={setPassword} error={errors.password} disabled={busy} secure
+          label={words.text.password} value={password} onChangeText={setPassword} error={errors.password} disabled={busy} secure
           contentLanguage="en" autoComplete="current-password" returnKeyType="done" inputRef={passwordRef}
           onSubmitEditing={() => { void submit(); }}
         />
       </View>
-      <Button label={AUTH_TEXT.loginButton} onPress={() => { void submit(); }} loading={busy} size="large" fullWidth />
+      <Button label={words.text.loginButton} onPress={() => { void submit(); }} loading={busy} size="large" fullWidth />
     </AuthLayout>
   );
 }

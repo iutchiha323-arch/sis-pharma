@@ -255,4 +255,5 @@ Known limits of 2.8.3.1, by design: removal from the END of the chain is not det
 - 3.15.1 done: `packages/ui/src/i18n.ts` (navigation and dashboard words in both languages). Not used by any screen yet.
 - 3.15.2 done: `packages/ui/src/i18n-auth.ts` (sign-in and owner setup words). Screens use it from 3.15.4.
 - 3.15.3 done: `packages/ui/src/i18n-states.ts` (`stateWords(language)`: shared states, connectivity, permission, lists and feedback words). `connectionStatus` now returns a `code`. Screens use it from 3.15.4.
-- Open: 3.15.4 language switch, left-to-right direction and remembered choice; 3.15.5 remaining screens and review.
+- 3.15.4.1 done: language button, remembered choice and direction; sign-in, owner setup, navigation, dashboard and appearance use it. A direction change needs the app reopened.
+- Open: 3.15.4.2 shared components (states, connectivity, lists, dialogs, notifications, password show/hide) use `stateWords`; 3.15.5 remaining screens and review.

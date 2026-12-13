@@ -50,7 +50,7 @@ test("the password is emptied after an answer, and a running check blocks the bu
 
 test("the app opens on the gate decided by bootGate, checks the saved session, and never runs the device check by itself", () => {
   const app = read("apps/mobile/App.tsx");
-  for (const name of ["bootGate", "openAppStorage", "getCurrentSession", "needsFirstOwner", "sessionEndNotice"]) assert.match(app, new RegExp(`\\b${name}\\b`));
+  for (const name of ["bootGate", "openAppStorage", "getCurrentSession", "needsFirstOwner", "sessionEnd"]) assert.match(app, new RegExp(`\\b${name}\\b`));
   assert.doesNotMatch(app, /\brunChecks\b/);
   assert.match(read("apps/mobile/src/SignedInScreen.tsx"), /onPress=\{\(\) => \{ void check\(\); \}\}/);
 });
