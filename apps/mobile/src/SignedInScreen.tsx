@@ -3,11 +3,12 @@
 import { shellWords } from "@sis/ui";
 import { LanguageSwitcher, useLanguage } from "./language";
 import { useState } from "react";
-import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 import { DEFAULT_LANGUAGE, layout, space, textStyles, writingDirectionFor, type ColorTokens, type NavId } from "@sis/ui";
 import type { Storage } from "@sis/db";
 import { Button } from "./components/Button";
 import { Card, CardText } from "./components/Card";
+import { FormScroll } from "./components/FormScroll";
 import { DashboardScreen } from "./DashboardScreen";
 import { NavShell } from "./components/NavShell";
 import { NoticeCard } from "./auth/Notice";
@@ -67,7 +68,7 @@ export function SignedInScreen({ storage, displayName, onSignedOut }: SignedInSc
 
   return (
     <NavShell active={section} onSelect={setSection}>
-    <ScrollView key={section} style={styles.page} contentContainerStyle={styles.content}>
+    <FormScroll key={section} style={styles.page} contentStyle={styles.content}>
       <Text style={styles.title}>SIS PHARMA</Text>
       {section === "home" ? (
       <DashboardScreen displayName={displayName} />
@@ -105,7 +106,7 @@ export function SignedInScreen({ storage, displayName, onSignedOut }: SignedInSc
       )}
       </>
       ) : null}
-    </ScrollView>
+    </FormScroll>
     </NavShell>
   );
 }

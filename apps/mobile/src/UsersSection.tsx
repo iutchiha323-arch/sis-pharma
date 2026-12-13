@@ -2,7 +2,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { listUsers, type UserSummary } from "@sis/core";
 import type { Storage } from "@sis/db";
-import { usersWords, type ColumnDef } from "@sis/ui";
+import { userFormWords, usersWords, type ColumnDef } from "@sis/ui";
+import { AddUserForm } from "./AddUserForm";
 import { NoticeCard } from "./auth/Notice";
 import { Button } from "./components/Button";
 import { Card, CardText } from "./components/Card";
@@ -18,6 +19,10 @@ export function UsersSection({ storage }: { readonly storage: Storage }) {
   const words = usersWords(useLanguage().language);
   const [state, setState] = useState<State>({ name: "hidden" });
   const [attempt, setAttempt] = useState(0);
+  const [canAdd, setCanAdd] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const [added, setAdded] = useState(false);
+  const formWords = userFormWords(useLanguage().language);
   const retry = useCallback(() => setAttempt((n) => n + 1), []);
 
   useEffect(() => {
@@ -28,7 +33,9 @@ export function UsersSection({ storage }: { readonly storage: Storage }) {
         const check = await getCurrentSession(storage);
         if (!check.ok) return show({ name: "hidden" });
         const { pharmacyId, userId } = check.session;
-        if (!(await storage.permissionsOf(pharmacyId, userId)).has("users.view")) return show({ name: "hidden" });
+        const granted = await storage.permissionsOf(pharmacyId, userId);
+        if (!granted.has("users.view")) return show({ name: "hidden" });
+        if (active) setCanAdd(granted.has("users.create") && granted.has("users.assign_roles"));
         show({ name: "loading" });
         show({ name: "ready", users: await listUsers(storage, { pharmacyId, userId }, { limit: 1000 }) });
       } catch {
@@ -57,6 +64,9 @@ export function UsersSection({ storage }: { readonly storage: Storage }) {
           <Button label={words.retry} onPress={retry} variant="secondary" fullWidth />
         </>
       ) : null}
+      {added ? <NoticeCard notice={{ status: "success", text: formWords.added }} /> : null}
+      {canAdd ? <Button label={adding ? formWords.cancel : formWords.open} variant="secondary" onPress={() => { setAdded(false); setAdding(!adding); }} fullWidth /> : null}
+      {adding ? <AddUserForm storage={storage} onAdded={() => { setAdding(false); setAdded(true); retry(); }} /> : null}
       {state.name === "ready" ? <DataList embedded columns={columns} rows={state.users} keyOf={(u) => u.id} /> : null}
     </Card>
   );
