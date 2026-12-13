@@ -17,6 +17,7 @@ import { ConnectionPreview } from "./ConnectionPreview";
 import { ListsPreview } from "./ListsPreview";
 import { signOut } from "./session";
 import { ThemeSwitcher } from "./ThemeSwitcher";
+import { UsersSection } from "./UsersSection";
 import { useThemedStyles } from "./theme";
 import { runChecks, type Check } from "./verify";
 
@@ -77,6 +78,7 @@ export function SignedInScreen({ storage, displayName, onSignedOut }: SignedInSc
       <Button label={shell.signOut} onPress={() => { void leave(); }} variant="secondary" loading={leaving} fullWidth />
       <ThemeSwitcher />
       <LanguageSwitcher />
+      <UsersSection storage={storage} />
       </>
       ) : null}
       {section === "previews" ? (

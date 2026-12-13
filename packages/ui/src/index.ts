@@ -14,6 +14,7 @@ export * from "./states.ts";
 export * from "./theme-preference.ts";
 export * from "./typography.ts";
 export * from "./navigation.ts";
+export * from "./users.ts";
 export * from "./dashboard.ts";
 export * from "./i18n.ts";
 export * from "./i18n-auth.ts";
