@@ -17,3 +17,4 @@ export * from "./products.ts";
 export * from "./product-manage.ts";
 export * from "./product-units.ts";
 export * from "./drug-catalog.ts";
+export * from "./drug-catalog-manage.ts";
