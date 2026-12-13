@@ -40,7 +40,7 @@ export class OwnerSetupError extends Error {
   }
 }
 
-const USERNAME = /^[\p{L}\p{M}\p{N}._-]{3,50}$/u;
+export const USERNAME_PATTERN = /^[\p{L}\p{M}\p{N}._-]{3,50}$/u;
 const CONTROL = /[\p{Cc}\p{Cf}]/u;
 
 const nfc = (text: string): string => text.normalize("NFC");
@@ -51,13 +51,15 @@ function text(value: string, max: number): string | undefined {
   return length >= 1 && length <= max && !/\p{Cc}/u.test(clean) ? clean : undefined;
 }
 
+export const displayNameOf = (value: string): string | undefined => text(value, 100);
+
 export async function createFirstOwner(deps: OwnerSetupDeps, input: OwnerSetupInput): Promise<OwnerSetupResult> {
   const pharmacyName = text(input.pharmacyName, 120);
   if (pharmacyName === undefined) throw new OwnerSetupError("pharmacy_name_invalid");
   const currency = input.currencyCode.trim().toUpperCase();
   if (!/^[A-Z]{3}$/.test(currency)) throw new OwnerSetupError("currency_invalid");
   const username = nfc(input.username).trim();
-  if (!USERNAME.test(username) || CONTROL.test(username)) throw new OwnerSetupError("username_invalid");
+  if (!USERNAME_PATTERN.test(username) || CONTROL.test(username)) throw new OwnerSetupError("username_invalid");
   const displayName = text(input.displayName, 100);
   if (displayName === undefined) throw new OwnerSetupError("display_name_invalid");
   if (nfc(input.password).toLowerCase() === username.toLowerCase()) throw new OwnerSetupError("password_same_as_username");
