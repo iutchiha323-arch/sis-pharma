@@ -25,3 +25,4 @@ export * from "./web-platform.ts";
 export * from "./web-preferences.ts";
 export * from "./web-direction.ts";
 export * from "./focus-ring.ts";
+export * from "./categories.ts";

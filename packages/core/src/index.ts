@@ -12,3 +12,4 @@ export * from "./session.ts";
 export * from "./user-management.ts";
 export * from "./sha256.ts";
 export * from "./hmac.ts";
+export * from "./categories.ts";

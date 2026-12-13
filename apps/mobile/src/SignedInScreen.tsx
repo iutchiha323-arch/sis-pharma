@@ -8,6 +8,7 @@ import { DEFAULT_LANGUAGE, layout, space, textStyles, writingDirectionFor, type 
 import type { Storage } from "@sis/db";
 import { Button } from "./components/Button";
 import { Card, CardText } from "./components/Card";
+import { CategoriesSection } from "./CategoriesSection";
 import { FormScroll } from "./components/FormScroll";
 import { DashboardScreen } from "./DashboardScreen";
 import { NavShell } from "./components/NavShell";
@@ -80,6 +81,7 @@ export function SignedInScreen({ storage, displayName, onSignedOut }: SignedInSc
       <ThemeSwitcher />
       <LanguageSwitcher />
       <UsersSection storage={storage} />
+      <CategoriesSection storage={storage} />
       </>
       ) : null}
       {section === "previews" ? (
