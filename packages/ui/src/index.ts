@@ -6,6 +6,7 @@ export * from "./contrast.ts";
 export * from "./elevation.ts";
 export * from "./feedback.ts";
 export * from "./keyboard.ts";
+export * from "./lists.ts";
 export * from "./radius.ts";
 export * from "./rtl.ts";
 export * from "./spacing.ts";
