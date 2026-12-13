@@ -88,7 +88,7 @@ test("upgrade 3 -> 4 keeps old unsigned rows untouched; only new inserts are che
   addPharmacy(raw);
   insertLegacyAuditRow(raw, PHARMACY);
   insertLegacyAuditRow(raw, PHARMACY);
-  assert.deepEqual(await migrate(db, migrations), [4]);
+  assert.deepEqual(await migrate(db, migrations), migrations.slice(3).map((m) => m.version));
   const rows = raw.prepare("SELECT seq, hmac, prev_hmac, hmac_version FROM audit_events ORDER BY seq").all();
   assert.equal(rows.length, 2);
   for (const r of rows) assert.deepEqual([r["hmac"], r["prev_hmac"], r["hmac_version"]], [null, null, null]);
@@ -120,7 +120,7 @@ test("down removes only the trigger and keeps every audit row; up again restores
   insertLegacyAuditRow(raw, PHARMACY); // possible again below version 4
   assert.equal(count(raw), 2);
 
-  assert.deepEqual(await migrate(db, migrations), [4]);
+  assert.deepEqual(await migrate(db, migrations), migrations.slice(3).map((m) => m.version));
   assert.equal(hasTrigger(raw), true);
   assert.equal(count(raw), 2);
   assert.throws(() => insertLegacyAuditRow(raw, PHARMACY), /audit_unsigned/);

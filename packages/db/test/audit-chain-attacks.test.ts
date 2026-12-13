@@ -146,7 +146,7 @@ test("down then up again: rows stay, the guards come back, and the next honest r
   insertSignedAuditRow(raw, signer, A);
   await rollbackTo(db, migrations, 3);
   raw.exec(insert("INSERT INTO", values(idn(1), A, 9, H2, H1))); // below version 4 nothing stops a forged row
-  assert.deepEqual(await migrate(db, migrations), [4]);
+  assert.deepEqual(await migrate(db, migrations), migrations.slice(3).map((m) => m.version));
   assert.equal(raw.prepare("SELECT count(*) c FROM audit_events").get()!["c"], 2); // nothing was lost or changed
   assert.throws(() => raw.exec(insert("INSERT INTO", values(idn(2), A, 3, H1))), /audit_chain_broken/); // guard is back
   assert.throws(() => raw.exec(insert("INSERT INTO", values(idn(3), A, 10, null, null))), /audit_unsigned/);
@@ -154,7 +154,7 @@ test("down then up again: rows stay, the guards come back, and the next honest r
   assert.equal(raw.prepare("SELECT max(seq) m FROM audit_events").get()!["m"], 10);
   // a second round trip is harmless
   await rollbackTo(db, migrations, 3);
-  assert.deepEqual(await migrate(db, migrations), [4]);
+  assert.deepEqual(await migrate(db, migrations), migrations.slice(3).map((m) => m.version));
   assert.equal(raw.prepare("SELECT count(*) c FROM audit_events").get()!["c"], 3);
 });
 

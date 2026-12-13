@@ -80,7 +80,7 @@ test("after an old unsigned row the first signed row has prev_hmac NULL and cont
   const { raw, db } = await open(3);
   insertLegacyAuditRow(raw, A);
   insertLegacyAuditRow(raw, A);
-  assert.deepEqual(await migrate(db, migrations), [4]);
+  assert.deepEqual(await migrate(db, migrations), migrations.slice(3).map((m) => m.version));
   assert.throws(() => insertRawAuditRow(raw, A, signed(3, HEX)), /audit_chain_broken/);
   assert.throws(() => insertRawAuditRow(raw, A, signed(1, null)), /audit_chain_broken/);
   insertSignedAuditRow(raw, signer, A);
@@ -124,7 +124,7 @@ test("down removes both triggers and keeps every audit row; up again restores th
   assert.equal(hasChain(raw), false);
   assert.equal(count(raw), 1);
   insertRawAuditRow(raw, A, { seq: 9 }); // anything goes below version 4
-  assert.deepEqual(await migrate(db, migrations), [4]);
+  assert.deepEqual(await migrate(db, migrations), migrations.slice(3).map((m) => m.version));
   assert.equal(hasChain(raw), true);
   assert.equal(count(raw), 2);
   assert.throws(() => insertRawAuditRow(raw, A, signed(3, HEX)), /audit_chain_broken/);

@@ -185,3 +185,6 @@ erDiagram
 - الخادم الذي يستضيف الصفحة يجب أن يرسل `Cross-Origin-Opener-Policy: same-origin` و`Cross-Origin-Embedder-Policy: require-corp` (خادم التطوير يرسلهما من `metro.config.js`؛ الإنتاج في 12.7).
 - **لم يُفتح المتصفح بعد**: لم يُتحقق من فتح SQLite WASM ولا من بقاء ملفه بعد إعادة التحميل ولا من سلوك نافذتين. الاختبارات في Node تستعمل SQLite الخاصة بـ Node بدل SQLite WASM.
 - الكود: `packages/db/src/web-database.ts` (قواعد نقية)، `apps/mobile/src/database.web.ts`. الاختبارات: `packages/db/test/web-database.test.ts` و`scripts/test/web-storage.test.mjs`.
+
+## ملحق 4.7.1 — أعمدة دليل الأدوية (هجرة 0005)
+`medicine_catalog_entries` يبقى عالمياً ومفصولاً عن المخزون. أضافت 0005: `status` (active/inactive) و`row_version` و`search_text` (نص البحث المطبَّع تكتبه طبقة core)، وفهارس للاسم والحالة والباركود، ومنع الحذف الفعلي، ورفض الاسم التجاري أو المصدر الفارغ على مستوى القاعدة. لا بيانات أدوية في الهجرة. التراجع (down) يُرفض ما دام أي إدخال معطّل حتى لا يعود نشطاً بصمت.
