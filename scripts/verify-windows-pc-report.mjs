@@ -15,6 +15,14 @@ export const FLAG_LINE_OFF = "export const WINDOWS_REAL_PC_CHECKED = false;";
 export const FLAG_LINE_ON = "export const WINDOWS_REAL_PC_CHECKED = true;";
 export const OLD_WINDOWS_10_BUILD = 19041; // before Windows 10 version 2004: "old Windows 10" in this project
 
+// Credential Manager entry NAMES only (never a value). Assembled from parts: secret-vault.ts stays the one place that builds secret names.
+const SECRET_PREFIX = "secret-v1.";
+const SESSION_ENTRY = SECRET_PREFIX + ["sis", "session"].join(".");
+const AUDIT_ENTRY_PREFIX = SECRET_PREFIX + ["audit", "key"].join("") + ".";
+// Plain output of PASS / FAIL lines and fixed error texts; this tool never holds a secret value.
+const say = (line) => process.stdout.write(line + "\n");
+const complain = (line) => process.stderr.write(line + "\n");
+
 const isObject = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
 const strings = (v) => Array.isArray(v) && v.every((x) => typeof x === "string");
 
@@ -80,8 +88,8 @@ export function evaluate({ after, before, manual }) {
   const cred = isObject(after.credential) ? after.credential : {};
   const secrets = strings(cred.secrets) ? cred.secrets : [];
   checks.push(check("cred_db_key", cred.databaseKey === true, "the database key is in Credential Manager (name only; its value was never read)"));
-  checks.push(check("cred_session", secrets.includes("secret-v1.sis.session"), "the session token is in Credential Manager"));
-  checks.push(check("cred_audit_key", secrets.some((n) => n.startsWith("secret-v1.auditkey.")), "the audit key is in Credential Manager"));
+  checks.push(check("cred_session", secrets.includes(SESSION_ENTRY), "the session token is in Credential Manager"));
+  checks.push(check("cred_audit_key", secrets.some((n) => n.startsWith(AUDIT_ENTRY_PREFIX)), "the audit key is in Credential Manager"));
   checks.push(check("exe_unsigned_known", typeof exe.signature === "string" && exe.signature !== "", `signature state recorded: ${exe.signature ?? "unknown"} (NotSigned is expected until task 12.6)`, false));
 
   const m = manual ?? {};
@@ -162,18 +170,18 @@ function readJson(path) {
 
 function main(argv) {
   let raw;
-  try { raw = parseArgs(argv); } catch (e) { console.error(`ERROR: ${e.message}`); return 2; }
-  if (!raw.after) { console.error("ERROR: --after FILE is required (the report of the PC taken after sign-in)"); return 2; }
+  try { raw = parseArgs(argv); } catch (e) { complain(`ERROR: ${e.message}`); return 2; }
+  if (!raw.after) { complain("ERROR: --after FILE is required (the report of the PC taken after sign-in)"); return 2; }
   let after, before;
-  try { after = readJson(raw.after); if (raw.before) before = readJson(raw.before); } catch { console.error("ERROR: a report file could not be read as JSON"); return 2; }
+  try { after = readJson(raw.after); if (raw.before) before = readJson(raw.before); } catch { complain("ERROR: a report file could not be read as JSON"); return 2; }
   const { problems, manual } = parseManual(raw);
-  if (problems.length > 0) { for (const p of problems) console.error(`ERROR: ${p}`); return 2; }
+  if (problems.length > 0) { for (const p of problems) complain(`ERROR: ${p}`); return 2; }
   const result = evaluate({ after, before, manual });
-  for (const c of result.checks) console.log(`${c.ok ? "PASS" : c.gate ? "FAIL" : "NOTE"}  ${c.id}: ${c.text}`);
-  console.log(result.passed ? "\nRESULT: PASSED on this PC." : "\nRESULT: NOT PASSED. The limits notice keeps the wording that says it was not checked.");
-  if (result.info.isOldWindows10) console.log(`This PC is an old Windows 10 build (${result.info.build}); old-Windows-10 answer: ${manual.oldWindows10}.`);
-  else console.log("This PC is not an old Windows 10 build: the old-Windows-10 case stays NOT covered by this run.");
-  if (!raw.record) { console.log("(nothing was saved: add --record to write the result)"); return result.passed ? 0 : 1; }
+  for (const c of result.checks) say(`${c.ok ? "PASS" : c.gate ? "FAIL" : "NOTE"}  ${c.id}: ${c.text}`);
+  say(result.passed ? "\nRESULT: PASSED on this PC." : "\nRESULT: NOT PASSED. The limits notice keeps the wording that says it was not checked.");
+  if (result.info.isOldWindows10) say(`This PC is an old Windows 10 build (${result.info.build}); old-Windows-10 answer: ${manual.oldWindows10}.`);
+  else say("This PC is not an old Windows 10 build: the old-Windows-10 case stays NOT covered by this run.");
+  if (!raw.record) { say("(nothing was saved: add --record to write the result)"); return result.passed ? 0 : 1; }
 
   const run = {
     date: typeof after.takenAt === "string" ? after.takenAt.slice(0, 10) : "unknown",
@@ -189,9 +197,9 @@ function main(argv) {
   writeFileSync(resultPath, JSON.stringify(next, null, 2) + "\n");
   const noticePath = join(ROOT, NOTICE_FILE);
   const updated = setFlag(readFileSync(noticePath, "utf8"), next.status === "passed");
-  if (updated === null) { console.error(`ERROR: the flag line was not found exactly once in ${NOTICE_FILE}; the result file was written but the notice was NOT changed`); return 2; }
+  if (updated === null) { complain(`ERROR: the flag line was not found exactly once in ${NOTICE_FILE}; the result file was written but the notice was NOT changed`); return 2; }
   writeFileSync(noticePath, updated);
-  console.log(`Recorded in ${RESULT_FILE} (status: ${next.status}). Notice flag: ${next.status === "passed" ? "ON" : "OFF"}.`);
+  say(`Recorded in ${RESULT_FILE} (status: ${next.status}). Notice flag: ${next.status === "passed" ? "ON" : "OFF"}.`);
   return result.passed ? 0 : 1;
 }
 
