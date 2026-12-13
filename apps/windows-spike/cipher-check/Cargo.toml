@@ -1,0 +1,13 @@
+[package]
+name = "sis-cipher-check"
+version = "0.0.0"
+edition = "2021"
+publish = false
+license = "UNLICENSED"
+
+[dependencies]
+# SQLCipher is compiled into the binary (bundled) with a vendored OpenSSL, so no system library is needed on Windows.
+rusqlite = { version = "0.32", features = ["bundled-sqlcipher-vendored-openssl"] }
+
+[dev-dependencies]
+getrandom = "0.2"

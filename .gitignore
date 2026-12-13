@@ -14,3 +14,8 @@ coverage/
 !.env.example
 
 apps/mobile/android/
+
+# Rust build output of the Windows spike (task 3.17)
+apps/windows-spike/target/
+apps/windows-spike/tauri-shell/icons/
+apps/windows-spike/tauri-shell/gen/

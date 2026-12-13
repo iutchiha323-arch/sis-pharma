@@ -1,0 +1,5 @@
+# Task 3.17. A SPIKE, not the Windows app (that is 3.18). It answers one question: does SQLCipher work on Windows inside the
+# framework we would ship (Tauri 2)? Nothing here is imported by the mobile app or by any pnpm package.
+[workspace]
+resolver = "2"
+members = ["cipher-check", "tauri-shell"]

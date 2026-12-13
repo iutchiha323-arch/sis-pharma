@@ -1,0 +1,86 @@
+name: Windows cipher check
+# Task 3.17. Manual only: Actions tab -> "Windows cipher check" -> Run workflow. Uses no secret. It runs on a real Windows runner and
+# answers: does SQLCipher encrypt the database file on Windows, and does Tauri 2 build with it in the same program?
+# It is a spike (apps/windows-spike), not the Windows app (3.18). Action versions are the same as ci.yml.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: windows-cipher-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  # openssl-src (vendored OpenSSL for SQLCipher) needs a full Perl. Git's own Perl is first on PATH and is too small, so name Strawberry Perl.
+  OPENSSL_SRC_PERL: C:/Strawberry/perl/bin/perl.exe
+  CARGO_TERM_COLOR: never
+jobs:
+  encryption:
+    name: SQLCipher encryption on Windows
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools and system
+        shell: pwsh
+        run: |
+          rustc --version
+          cargo --version
+          Write-Output ("perl exists: " + (Test-Path 'C:\Strawberry\perl\bin\perl.exe'))
+          $os = (Get-CimInstance Win32_OperatingSystem).Caption + " " + (Get-CimInstance Win32_OperatingSystem).Version
+          "### Windows cipher check`nSystem: $os`n$(rustc --version)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          if (-not (Get-Command nasm -ErrorAction SilentlyContinue)) {
+            if (Test-Path 'C:\Program Files\NASM\nasm.exe') { 'C:\Program Files\NASM' | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8 }
+            else { choco install nasm -y --no-progress; 'C:\Program Files\NASM' | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8 }
+          }
+      - name: Encryption tests (SQLCipher on Windows)
+        shell: pwsh
+        run: cargo test --manifest-path apps/windows-spike/Cargo.toml -p sis-cipher-check -- --nocapture --test-threads=1
+      - name: Record the result
+        if: success()
+        shell: pwsh
+        run: '"Encryption tests on Windows: PASSED (7 tests). SQLCipher version is printed in the test log above." | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-spike-cargo-lock
+          path: apps/windows-spike/Cargo.lock
+          if-no-files-found: warn
+          retention-days: 14
+  tauri-shell:
+    name: Tauri 2 builds with SQLCipher linked
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: NASM for the vendored OpenSSL
+        shell: pwsh
+        run: |
+          if (-not (Get-Command nasm -ErrorAction SilentlyContinue)) {
+            if (Test-Path 'C:\Program Files\NASM\nasm.exe') { 'C:\Program Files\NASM' | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8 }
+            else { choco install nasm -y --no-progress; 'C:\Program Files\NASM' | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8 }
+          }
+      - name: Make the icon and the empty page the Tauri build needs
+        shell: pwsh
+        run: |
+          node scripts/make-spike-icon.mjs apps/windows-spike/tauri-shell/icons/icon.ico
+          New-Item -ItemType Directory -Force apps/windows-spike/tauri-shell/dist | Out-Null
+          '<!doctype html><html lang="en"><meta charset="utf-8"><title>spike</title><body>SIS PHARMA windows spike</body></html>' | Out-File -FilePath apps/windows-spike/tauri-shell/dist/index.html -Encoding utf8
+      - name: Build the Tauri shell (debug)
+        shell: pwsh
+        run: cargo build --manifest-path apps/windows-spike/Cargo.toml -p sis-tauri-shell
+      - name: Check the program exists
+        shell: pwsh
+        run: |
+          $exe = 'apps/windows-spike/target/debug/sis-tauri-shell.exe'
+          if (-not (Test-Path $exe)) { throw "the Tauri shell was not built" }
+          $size = (Get-Item $exe).Length
+          "Tauri shell built: $exe ($size bytes). It was NOT started: a runner has no screen." | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+      - name: Licenses of every Rust package
+        shell: pwsh
+        run: |
+          cargo metadata --manifest-path apps/windows-spike/Cargo.toml --format-version 1 | node scripts/cargo-licenses.mjs | Tee-Object -FilePath licenses.md
+          $code = $LASTEXITCODE
+          Get-Content licenses.md | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          if ($code -ne 0) { throw "a Rust package has no license or a license that is not allowed (see the table above)" }
