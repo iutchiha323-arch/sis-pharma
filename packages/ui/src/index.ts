@@ -31,3 +31,4 @@ export * from "./product-form.ts";
 export * from "./product-units-form.ts";
 export * from "./drug-catalog.ts";
 export * from "./drug-catalog-form.ts";
+export * from "./suppliers.ts";
