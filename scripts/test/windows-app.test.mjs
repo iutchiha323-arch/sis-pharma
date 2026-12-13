@@ -1,4 +1,4 @@
-// Tests for task 3.18.1 (the first Windows app: Tauri 2 window with the web export inside, no database yet).
+// Tests for task 3.18.1 (the first Windows app: Tauri 2 window with the web export inside). Task 3.18.2 added the database commands: the rules for them are in windows-db.test.mjs.
 // They check the TEXT of the workflow, the Rust files, the config and the wiring. They do NOT run Rust, Tauri or a window:
 // the real test is the workflow `Windows app` on a Windows runner, and then a real Windows PC.
 // Run: node --test scripts/test/windows-app.test.mjs
@@ -75,8 +75,9 @@ test("the Tauri config shows the web export, opens no outside address and keeps 
   assert.notEqual(conf.app.windows[0].label, "other");
 });
 
-test("the Rust program has no command, no key, no printing, no unsafe code and no file access of its own", () => {
-  assert.doesNotMatch(rust, /#\[tauri::command\]|invoke_handler|generate_handler/, "the page cannot call Rust yet");
+test("the Rust program has no key, no printing, no unsafe code and no file access of its own; the commands are only in commands.rs", () => {
+  assert.doesNotMatch(rust, /#\[tauri::command/, "commands are written in commands.rs, not in main.rs");
+  assert.match(rust, /mod commands;/);
   assert.doesNotMatch(rust, /\bunsafe\b/);
   assert.doesNotMatch(rust, /["'][0-9a-f]{64}["']/i);
   assert.doesNotMatch(rust, /println!|eprintln!|dbg!|std::fs|File::/);
@@ -87,10 +88,11 @@ test("the Rust program has no command, no key, no printing, no unsafe code and n
 
 test("the crates: one Tauri program, SQLCipher code reused from the spike by path, the custom-protocol feature, no new plain SQLite", () => {
   const ws = read("apps/windows/Cargo.toml");
-  assert.match(ws, /members = \["app"\]/);
+  assert.match(ws, /members = \["app", "db"\]/);
   const m = read("apps/windows/app/Cargo.toml");
   assert.match(m, /name = "sis-windows-app"/);
   assert.match(m, /sis-cipher-check = \{ path = "\.\.\/\.\.\/windows-spike\/cipher-check" \}/);
+  assert.match(m, /sis-windows-db = \{ path = "\.\.\/db" \}/);
   assert.match(m, /custom-protocol = \["tauri\/custom-protocol"\]/);
   assert.doesNotMatch(m, /rusqlite|"bundled"/);
   assert.match(read("apps/windows-spike/cipher-check/Cargo.toml"), /bundled-sqlcipher-vendored-openssl/);
@@ -139,11 +141,11 @@ test("no npm dependency was added by this task", () => {
 
 test("the Windows documents state the status plainly and claim nothing that was not run", () => {
   const doc = read("docs/windows/WINDOWS-APP.md");
-  assert.match(doc, /^STATUS: 3\.18\.1 is code complete\. NOT built on Windows yet\. NOT run on a real PC\./m);
+  assert.match(doc, /^STATUS: 3\.18\.1 and 3\.18\.2 are code complete\. NOT built on Windows yet\. NOT run on a real PC\./m);
   for (const part of ["3.18.1", "3.18.2", "3.18.3", "3.18.4", "3.18.5"]) assert.ok(doc.includes(`| ${part} |`), part);
   assert.match(doc, /Not verified/i);
   assert.doesNotMatch(doc, /database (is|are) encrypted on Windows|works on Windows 1[01]/i);
   const arch = read("docs/ARCHITECTURE.md");
-  assert.match(arch, /## Stage 3\.18 - first Windows app \(3\.18\.1 CODE COMPLETE; NOT BUILT ON WINDOWS; REAL PC NOT TESTED\)/);
+  assert.match(arch, /## Stage 3\.18 - first Windows app \(3\.18\.1 AND 3\.18\.2 CODE COMPLETE; NOT BUILT ON WINDOWS; REAL PC NOT TESTED\)/);
   assert.match(read("docs/windows/WINDOWS-FRAMEWORK.md"), /Cargo\.lock` is still NOT committed/, "the 3.17 record is not rewritten");
 });

@@ -1,0 +1,16 @@
+# Task 3.18.2. The database layer of the Windows app: one SQLCipher connection and the five operations the page will call
+# (open, exec, query, run, close). No Tauri code here: the Tauri commands in apps/windows/app only call this crate.
+[package]
+name = "sis-windows-db"
+version = "0.0.1"
+edition = "2021"
+publish = false
+license = "UNLICENSED"
+
+[dependencies]
+# The SQLCipher code of task 3.17, reused by path: the key check, the "cipher is really in this build" check and the open function live there.
+sis-cipher-check = { path = "../../windows-spike/cipher-check" }
+# The same line as in cipher-check, so Cargo builds ONE copy of SQLCipher and both crates share the connection type.
+rusqlite = { version = "0.32", features = ["bundled-sqlcipher-vendored-openssl"] }
+# JSON values are the language between the page and Rust (the page sends and receives JSON).
+serde_json = "1"

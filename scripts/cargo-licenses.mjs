@@ -13,7 +13,7 @@ export function partsOf(expression) {
 export function review(metadata) {
   const rows = [];
   const problems = [];
-  const ours = new Set(["sis-cipher-check", "sis-tauri-shell", "sis-windows-app"]);
+  const ours = new Set(["sis-cipher-check", "sis-tauri-shell", "sis-windows-app", "sis-windows-db"]);
   for (const pkg of metadata.packages ?? []) {
     if (ours.has(pkg.name)) continue;
     const license = typeof pkg.license === "string" && pkg.license.trim() !== "" ? pkg.license.trim() : null;

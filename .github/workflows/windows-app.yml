@@ -2,6 +2,7 @@ name: Windows app
 # Task 3.18.1. Manual only: Actions tab -> "Windows app" -> Run workflow. Uses no secret and does not sign anything.
 # Job 1 builds the web export of apps/mobile on Linux (the same command as the task scripts). Job 2 builds the Tauri 2 program on a real
 # Windows runner with that export inside, and uploads the .exe. It is NOT started there (a runner has no screen): the owner starts it on a PC.
+# Task 3.18.2 adds one step before the build: the tests of the database layer (apps/windows/db) run on the Windows runner.
 on:
   workflow_dispatch:
 permissions:
@@ -59,6 +60,12 @@ jobs:
       - name: Make the icon the Tauri build needs
         shell: pwsh
         run: node scripts/make-spike-icon.mjs apps/windows/app/icons/icon.ico
+      - name: Database layer tests on Windows (task 3.18.2)
+        shell: pwsh
+        run: |
+          cargo test --manifest-path apps/windows/Cargo.toml -p sis-windows-db -- --nocapture
+          if ($LASTEXITCODE -ne 0) { throw "the database layer tests failed on Windows" }
+          "### Database layer (3.18.2)`nTests of sis-windows-db passed on this Windows runner (SQLCipher version is printed in the test log)." | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
       - name: Build the Windows program (release)
         shell: pwsh
         run: cargo build --release --features custom-protocol --manifest-path apps/windows/Cargo.toml -p sis-windows-app
