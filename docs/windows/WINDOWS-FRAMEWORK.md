@@ -1,7 +1,7 @@
 # Windows framework decision (task 3.17)
 
-STATUS: CANDIDATE CHOSEN, NOT CONFIRMED. The choice below becomes final only when the workflow `Windows cipher check` is green on a
-Windows runner (both jobs) and the owner has pasted its result in section 6. Until then nothing here may be called "tested on Windows".
+STATUS: CONFIRMED BY ONE RUN on a GitHub Windows runner (workflow `Windows cipher check` #1, commit 1e5e64c, both jobs green). NOT yet tested on a
+real Windows 10 or 11 PC: that is for 3.18. The first lines of sections 1 to 5 were written before the run and are kept as they were.
 Nothing in this document was checked online: the session that wrote it had no network, so facts about the options come from the
 author's knowledge and are marked "to verify" where a version or a license matters.
 
@@ -42,16 +42,19 @@ The test key comes from the system random source in the test; no key is written 
   spike never stores a key), (b) the Argon2id engine for Windows (the web `hash-wasm` engine runs in the WebView, or a Rust crate), (c) the
   bridge: the encrypted database lives in Rust, so the web code needs a `SqlDriver` that calls Tauri commands. The SQLite WASM driver of 3.16.5
   must NOT be used on Windows (it is not encrypted), (d) signing the installer (12.6), (e) the WebView2 runtime on old Windows 10.
-- `Cargo.lock` is not committed yet (it could not be generated without network). The workflow uploads it as an artifact; commit it before 3.18 so builds are repeatable.
-- Crate versions use "rusqlite 0.32" and "tauri 2" and were NOT checked online. If cargo cannot resolve them the run fails and the version is the fix, not a reason to drop the framework.
+- `Cargo.lock` is still NOT committed. The run uploaded it as the artifact `windows-spike-cargo-lock`; the first step of 3.18 is to download it and commit it as `apps/windows-spike/Cargo.lock`, so builds are repeatable.
+- Crate versions were not checked online when written. The run resolved them without a problem (see section 6).
 
-## 6. Results (to be filled after the run)
+## 6. Results (workflow run #1, commit 1e5e64c, manually started)
 | Item | Result | Evidence |
 |---|---|---|
-| Job `encryption` on windows-latest | NOT RUN | link to the run |
-| SQLCipher version printed | NOT RUN | line from the test log |
-| Job `tauri-shell` on windows-latest | NOT RUN | link to the run |
-| Licenses table | NOT RUN | job summary |
-| Final decision | Tauri 2 candidate (unconfirmed) | |
+| Job `encryption` on windows-latest | PASSED, 7 of 7 tests, 11m 6s | run #1 summary: "Encryption tests on Windows: PASSED (7 tests)"; system Microsoft Windows Server 2025 Datacenter 10.0.26100; rustc 1.100.1 |
+| SQLCipher version printed | NOT SEEN | the line is in the log of the step `Encryption tests`; it was not sent. Test 1 fails if `cipher_version` is empty, so a pass means SQLCipher answered |
+| Job `tauri-shell` on windows-latest | PASSED, 15m 51s | `sis-tauri-shell.exe` built (debug, 18511872 bytes) with tauri 2.13.1 and the SQLCipher code linked in. NOT started: a runner has no screen |
+| Licenses table | PASSED | 390 Rust packages, none without a license, none outside the allowed list. `libsqlite3-sys` 0.30.1 and `openssl-src` 300.1+3.6.3 are in the list |
+| Final decision | Tauri 2 for 3.18. Electron fallback NOT needed | |
 
-If a job fails: write the failing step here and fix it as a new task. Do not change a line from NOT RUN to a pass without the run link.
+Notes from the table, for the owner: several packages are MPL-2.0 (`cssparser`, `selectors`, `dtoa-short`, `option-ext` and others), a file-level
+copyleft license: allowed by our list, but worth one line in the license review of 12.4. `r-efi` offers LGPL only as one option next to MIT and Apache-2.0.
+Two warnings in the run say Node.js 20 is deprecated for some GitHub actions: not an error, to look at in 12.x.
+Not evidence: nothing here shows the window opens, WebView2 works, or that the file is encrypted on a customer PC.

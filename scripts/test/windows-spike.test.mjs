@@ -147,13 +147,19 @@ test("partsOf and review accept known licenses, and reject a missing or a restri
 
 // ---------------------------------------------------------------- honesty of the documents
 
-test("the decision document does not claim a Windows result that was not obtained", () => {
+test("the decision document states the Windows run result with its evidence, and claims nothing beyond it", () => {
   const doc = read("docs/windows/WINDOWS-FRAMEWORK.md");
-  assert.match(doc, /STATUS: CANDIDATE CHOSEN, NOT CONFIRMED/);
-  assert.match(doc, /\| Job `encryption` on windows-latest \| NOT RUN \|/);
-  assert.match(doc, /\| Job `tauri-shell` on windows-latest \| NOT RUN \|/);
-  assert.doesNotMatch(doc, /PASSED/, "no line may say PASSED before a run link exists");
+  assert.match(doc, /STATUS: CONFIRMED BY ONE RUN on a GitHub Windows runner/);
+  assert.match(doc, /NOT yet tested on a\nreal Windows 10 or 11 PC/);
+  assert.match(doc, /\| Job `encryption` on windows-latest \| PASSED, 7 of 7 tests/);
+  assert.match(doc, /\| Job `tauri-shell` on windows-latest \| PASSED/);
+  assert.match(doc, /\| SQLCipher version printed \| NOT SEEN \|/, "the version line was never reported: it must not be invented");
+  assert.match(doc, /commit 1e5e64c/);
+  assert.match(doc, /NOT started: a runner has no screen/);
+  assert.match(doc, /Cargo\.lock` is still NOT committed/);
+  assert.doesNotMatch(doc, /\| NOT RUN \|/, "no row may still say NOT RUN");
   const arch = read("docs/ARCHITECTURE.md");
-  assert.match(arch, /## Stage 3\.17 - Windows framework and encryption test \(CANDIDATE CHOSEN, NOT RUN ON WINDOWS\)/);
+  assert.match(arch, /## Stage 3\.17 - Windows framework and encryption test \(DONE ON A WINDOWS RUNNER; REAL PC NOT TESTED\)/);
+  assert.match(arch, /DECISION: Tauri 2 is the Windows framework for 3\.18/);
   assert.ok(existsSync(`${ROOT}docs/SPEC.md`));
 });
