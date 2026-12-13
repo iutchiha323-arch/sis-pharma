@@ -9,6 +9,7 @@ import { Card, CardText } from "./components/Card";
 import { NoticeCard } from "./auth/Notice";
 import { FeedbackPreview } from "./FeedbackPreview";
 import { StatesPreview } from "./StatesPreview";
+import { ConnectionPreview } from "./ConnectionPreview";
 import { signOut } from "./session";
 import { ThemeSwitcher } from "./ThemeSwitcher";
 import { useThemedStyles } from "./theme";
@@ -67,6 +68,7 @@ export function SignedInScreen({ storage, displayName, onSignedOut }: SignedInSc
       <ThemeSwitcher />
       <FeedbackPreview />
       <StatesPreview />
+      <ConnectionPreview />
       <Card>
         <CardText role="label">فحص تشفير قاعدة البيانات</CardText>
         <CardText role="bodySmall">{__DEV__ ? "⚠️ نسخة تطوير: لا تُعتمد النتيجة" : "نسخة إنتاج"}</CardText>

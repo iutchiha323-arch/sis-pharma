@@ -1,6 +1,7 @@
 export * from "./auth-screen.ts";
 export * from "./colors.ts";
 export * from "./components.ts";
+export * from "./connectivity.ts";
 export * from "./contrast.ts";
 export * from "./elevation.ts";
 export * from "./feedback.ts";
