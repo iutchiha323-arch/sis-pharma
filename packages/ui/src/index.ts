@@ -38,3 +38,4 @@ export * from "./batches.ts";
 export * from "./stock-adjust.ts";
 export * from "./stock-count.ts";
 export * from "./purchases.ts";
+export * from "./purchase-receive.ts";
