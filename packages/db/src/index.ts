@@ -15,3 +15,4 @@ export * from "./file-scan.ts";
 export * from "./session-only-store.ts";
 export * from "./web-database.ts";
 export * from "./windows-driver.ts";
+export * from "./windows-secrets.ts";

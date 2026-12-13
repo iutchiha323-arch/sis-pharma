@@ -53,6 +53,12 @@ export interface SecretVault {
 const DATABASE_FORMAT = /^[A-Za-z0-9._-]{1,90}$/; // at most 90, so `auditcp.<database>` stays inside the 100 of createKeyedCheckpointStore
 const PHARMACY_FORMAT = /^[A-Za-z0-9-]{1,64}$/; // same rule as auditCheckpointKey
 const KEY_FORMAT = /^[0-9a-f]{64}$/;
+// Task 3.18.4.2. Which strings are names at all, for a store that receives names as text (the Windows secret store). The shapes are the ones
+// `secretName` builds, from the same two formats above, so the names stay in this file only.
+const DATABASE_PART = DATABASE_FORMAT.source.slice(1, -1);
+const PHARMACY_PART = PHARMACY_FORMAT.source.slice(1, -1);
+const DB_KEY_NAME_FORMAT = new RegExp(`^dbkey\\.${DATABASE_PART}$`);
+const PAGE_NAME_FORMAT = new RegExp(`^(?:auditkey\\.${DATABASE_PART}|auditcp\\.${DATABASE_PART}\\.${PHARMACY_PART}|sis\\.session)$`);
 const TOKEN_FORMAT = /^[A-Za-z0-9_-]{43}$/;
 
 const fail = (code: SecretVaultErrorCode): SecretVaultError => new SecretVaultError(code);
@@ -72,6 +78,16 @@ export function secretName(ref: SecretRef): string {
     case "session_token": return "sis.session";
     default: throw fail("invalid_name");
   }
+}
+
+/** True if `name` is the name `secretName` gives to a database key. Never throws. */
+export function isDatabaseKeyName(name: unknown): boolean {
+  return typeof name === "string" && DB_KEY_NAME_FORMAT.test(name);
+}
+
+/** True if `name` is the name of an audit key, an audit checkpoint or the session token: every secret EXCEPT the database key. Never throws. */
+export function isPageSecretName(name: unknown): name is string {
+  return typeof name === "string" && PAGE_NAME_FORMAT.test(name);
 }
 
 /** True if `value` has the exact format of this kind of secret. Never throws. */
