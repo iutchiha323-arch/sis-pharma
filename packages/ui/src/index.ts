@@ -15,3 +15,4 @@ export * from "./theme-preference.ts";
 export * from "./typography.ts";
 export * from "./navigation.ts";
 export * from "./dashboard.ts";
+export * from "./i18n.ts";

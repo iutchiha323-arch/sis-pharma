@@ -1,0 +1,46 @@
+// Translation core (task 3.15.1). Arabic words stay where they already live; this file adds English beside them. Nothing switches yet (3.15.4).
+import { DASHBOARD_PANELS, DASHBOARD_TEXT, DASHBOARD_TILES } from "./dashboard.ts";
+import { NAV_ITEMS } from "./navigation.ts";
+import { DEFAULT_LANGUAGE, type AppLanguage } from "./rtl.ts";
+
+const [home, previews, settings] = NAV_ITEMS;
+const [sales, purchases, lowStock, expiring] = DASHBOARD_TILES;
+const [alerts, chart] = DASHBOARD_PANELS;
+
+const AR = {
+  "nav.home": home.label,
+  "nav.previews": previews.label,
+  "nav.settings": settings.label,
+  "dashboard.salesToday": sales.label,
+  "dashboard.purchasesToday": purchases.label,
+  "dashboard.lowStock": lowStock.label,
+  "dashboard.expiring": expiring.label,
+  "dashboard.alerts": alerts.title,
+  "dashboard.salesChart": chart.title,
+  "dashboard.unavailable": DASHBOARD_TEXT.unavailable,
+  "dashboard.panel": DASHBOARD_TEXT.panel,
+};
+
+export type MessageKey = keyof typeof AR;
+
+const EN: Readonly<Record<MessageKey, string>> = {
+  "nav.home": "Home",
+  "nav.previews": "Previews",
+  "nav.settings": "Settings",
+  "dashboard.salesToday": "Today's sales",
+  "dashboard.purchasesToday": "Today's purchases",
+  "dashboard.lowStock": "Low stock",
+  "dashboard.expiring": "Expiring soon",
+  "dashboard.alerts": "Alerts",
+  "dashboard.salesChart": "Sales, last 7 days",
+  "dashboard.unavailable": "Not available yet",
+  "dashboard.panel": "No data is shown here yet. It appears once operations are added.",
+};
+
+export const MESSAGES: Readonly<Record<AppLanguage, Readonly<Record<MessageKey, string>>>> = Object.freeze({ ar: Object.freeze(AR), en: Object.freeze(EN) });
+
+/** The words for a key. An unknown language gives the default one, never an empty string. */
+export function translate(language: string, key: MessageKey): string {
+  const table = language === "en" ? MESSAGES.en : MESSAGES[DEFAULT_LANGUAGE];
+  return table[key];
+}

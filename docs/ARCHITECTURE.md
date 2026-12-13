@@ -250,3 +250,7 @@ Known limits of 2.8.3.1, by design: removal from the END of the chain is not det
 ## Stage 3.14 - dashboard skeleton (NOT VERIFIED ON DEVICE)
 - `packages/ui/src/dashboard.ts` and `apps/mobile/src/DashboardScreen.tsx`: four tiles and two panels, no figures (4.27, 4.28).
 - The temporary preview cards stay under their own section until the device checks of 3.9-3.12 are done; removing them is still open.
+
+## Stage 3.15 - English (IN PROGRESS)
+- 3.15.1 done: `packages/ui/src/i18n.ts` (navigation and dashboard words in both languages). Not used by any screen yet.
+- Open: 3.15.2 sign-in and owner setup; 3.15.3 shared states, connectivity, lists and feedback; 3.15.4 language switch, left-to-right direction and remembered choice; 3.15.5 remaining screens and review.
