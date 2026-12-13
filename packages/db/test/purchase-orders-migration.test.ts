@@ -237,11 +237,9 @@ test("rollback is refused while any request or order exists, and works when the 
   assert.deepEqual(await migrate(empty.db, migrations), [6]); // and it can be applied again
 });
 
-test("until 4.16.2 the four tables are system-only: they have a policy entry but no read or write permission", () => {
+test("4.16.2: the four tables are read with purchases.view and written with purchases.create", () => {
   for (const t of NEW_TABLES) {
-    const policy = ACCESS_POLICY.get(t);
-    assert.ok(policy, t);
-    assert.equal(policy.read, undefined, t);
-    assert.equal(policy.write, undefined, t);
+    assert.deepEqual(ACCESS_POLICY.get(t)?.read, ["purchases.view"], t);
+    assert.deepEqual(ACCESS_POLICY.get(t)?.write, ["purchases.create"], t);
   }
 });

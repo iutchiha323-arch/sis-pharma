@@ -238,7 +238,7 @@ const SHARED = new Set(["permissions", "medicine_catalog_entries"]);
 /** Everything else is deactivated or reversed, never deleted. Triggers still protect posted rows. */
 const REMOVABLE = new Set([
   "role_permissions", "user_roles", "sale_items", "sale_item_batches",
-  "purchase_items", "sale_return_items", "purchase_return_items",
+  "purchase_items", "sale_return_items", "purchase_return_items", "purchase_request_items", "purchase_order_items",
 ]);
 
 /** UUIDv7. On React Native pass `newId` or install a crypto.getRandomValues polyfill. */
