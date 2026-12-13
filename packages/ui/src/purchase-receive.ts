@@ -28,14 +28,14 @@ const AR = {
     batch_mismatch: "إحدى الدفعات ليست للمنتج المذكور.",
     batch_inactive: "إحدى الدفعات معطّلة. لم يتغيّر شيء.",
     batch_expired: "إحدى الدفعات انتهت صلاحيتها، فلا تُستلم. عدّل المسودة أو ألغها. لم يتغيّر شيء.",
-    order_not_open: "أمر الشراء غير معتمد أو أُغلق. لم يتغيّر شيء.",
-    order_mismatch: "كميات الفاتورة لا تطابق أمر الشراء. لم يتغيّر شيء.",
     location_not_found: "مكان الحفظ غير موجود.",
     location_inactive: "مكان الحفظ معطّل. اختر مكاناً آخر.",
     quantity_invalid: "كمية أحد الأسطر غير صالحة.",
     conflict: "تغيّرت الفاتورة منذ فتحها. أعد فتحها وحاول مرة أخرى. لم يُحفظ شيء.",
     forbidden: "ليست لديك صلاحية لهذه العملية.",
     failed: "تعذّر الاستلام، ولم يتغيّر شيء.",
+    order_not_open: "أمر الشراء غير معتمد أو أُغلق. لم يتغيّر شيء.",
+    order_mismatch: "كميات الفاتورة لا تطابق أمر الشراء. لم يتغيّر شيء.",
   } as Record<string, string>,
 };
 
@@ -65,14 +65,14 @@ const EN: typeof AR = {
     batch_mismatch: "A batch does not belong to the product named.",
     batch_inactive: "A batch is inactive. Nothing was changed.",
     batch_expired: "A batch has expired, so it is not received. Edit the draft or cancel it. Nothing was changed.",
-    order_not_open: "The purchase order is not approved or is closed. Nothing was changed.",
-    order_mismatch: "The invoice quantities do not match the order. Nothing was changed.",
     location_not_found: "The location was not found.",
     location_inactive: "The location is inactive. Choose another one.",
     quantity_invalid: "The quantity of a line is not valid.",
     conflict: "The invoice changed since it was opened. Reopen it and try again. Nothing was saved.",
     forbidden: "You are not allowed to do this.",
     failed: "The goods could not be received. Nothing was changed.",
+    order_not_open: "The purchase order is not approved or is closed. Nothing was changed.",
+    order_mismatch: "The invoice quantities do not match the order. Nothing was changed.",
   },
 };
 
