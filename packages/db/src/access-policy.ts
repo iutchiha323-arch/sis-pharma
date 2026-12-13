@@ -124,9 +124,15 @@ export const ACCESS_POLICY: ReadonlyMap<string, TablePolicy> = new Map<string, T
   ["purchase_returns", { read: ["purchases.view", "purchases.return"], write: ["purchases.return"] }],
   ["purchase_return_items", { read: ["purchases.view", "purchases.return"], write: ["purchases.return"] }],
   // Purchase requests and orders (4.16.2)
-  ["purchase_requests", { read: ["purchases.view"], write: ["purchases.create"] }],
+  ["purchase_requests", {
+    read: ["purchases.view"], write: { insert: ["purchases.create"], update: ["purchases.create", "purchases.void"] },
+    guards: [{ column: "status", when: (v) => v === "cancelled", permission: "purchases.void" }],
+  }],
   ["purchase_request_items", { read: ["purchases.view"], write: ["purchases.create"] }],
-  ["purchase_orders", { read: ["purchases.view"], write: ["purchases.create"] }],
+  ["purchase_orders", {
+    read: ["purchases.view"], write: { insert: ["purchases.create"], update: ["purchases.create", "purchases.void"] },
+    guards: [{ column: "status", when: (v) => v === "cancelled", permission: "purchases.void" }],
+  }],
   ["purchase_order_items", { read: ["purchases.view"], write: ["purchases.create"] }],
 ]);
 

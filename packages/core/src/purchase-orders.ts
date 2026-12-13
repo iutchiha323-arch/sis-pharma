@@ -15,7 +15,7 @@ export type PurchaseOrderErrorCode =
   | "number_invalid" | "number_taken" | "date_invalid" | "date_future" | "expected_date_invalid" | "note_invalid"
   | "supplier_not_found" | "supplier_inactive" | "lines_invalid" | "line_invalid" | "duplicate_line" | "quantity_invalid"
   | "price_invalid" | "discount_invalid" | "tax_invalid" | "amount_too_large" | "product_not_found" | "product_inactive"
-  | "unit_not_found" | "unit_inactive" | "not_found" | "not_draft" | "conflict" | "forbidden" | "filter_invalid" | "failed";
+  | "unit_not_found" | "unit_inactive" | "not_found" | "not_draft" | "conflict" | "forbidden" | "filter_invalid" | "failed" | "not_approved" | "status_invalid" | "reason_required";
 
 export class PurchaseOrderError extends Error {
   readonly code: PurchaseOrderErrorCode;
@@ -226,7 +226,11 @@ async function update(kind: Kind, store: PurchaseStore, scope: Scope, docId: str
     await tx.update(s.table, docId, fields.length ? patch : { business_date: current["business_date"] as string }, changes.expectedVersion);
     if (linesChanged) {
       for (const item of old) await tx.remove(s.items, String(item["id"]));
-      for (const line of lines) await tx.insert(s.items, { ...line, [s.parent]: docId });
+      for (const line of lines) {
+        const from = old.find((o) => o["product_id"] === line["product_id"] && o["product_unit_id"] === line["product_unit_id"]);
+        const link: Row = from?.["request_item_id"] ? { request_item_id: from["request_item_id"] } : {};
+        await tx.insert(s.items, { ...line, ...link, [s.parent]: docId });
+      }
     }
     await tx.audit({ action: `${s.entity}.update`, entityType: s.entity, entityId: docId, metadata: { fields: [...fields, ...(linesChanged ? ["lines"] : [])].join(",") } });
     return { changed: true };
@@ -260,3 +264,99 @@ export const createPurchaseOrder = (store: PurchaseStore, scope: Scope, input: P
 export const updatePurchaseOrder = (store: PurchaseStore, scope: Scope, docId: string, c: PurchaseDocChanges, o: { today?: string } = {}) => update("order", store, scope, docId, c, o.today);
 export const listPurchaseOrders = (store: PurchaseStore, scope: Scope, o?: { status?: string; limit?: number; offset?: number }) => list("order", store, scope, o);
 export const getPurchaseOrder = (store: PurchaseStore, scope: Scope, docId: string) => get("order", store, scope, docId);
+
+// ---- 4.16.3: statuses (draft -> approved -> cancelled) and request -> order conversion.
+// Approving and converting need purchases.create; cancelling needs purchases.void. Each step and its audit event share one transaction.
+
+async function move(
+  kind: Kind, step: "approve" | "cancel", store: PurchaseStore, scope: Scope, docId: string, reason: string | undefined, expectedVersion: number | undefined,
+): Promise<void> {
+  const s = SPEC[kind];
+  const operation = { action: `${s.entity}.${step}`, entityType: s.entity };
+  const why = (reason ?? "").trim();
+  if (step === "cancel" && (why === "" || [...why].length > 200)) throw fail("reason_required");
+  await run((keep) => store.transaction(scope, (tx) => keep((async () => {
+    tx.require(step === "approve" ? "purchases.create" : "purchases.void");
+    const current = await tx.get(s.table, id(docId, "not_found"));
+    if (!current) throw fail("not_found");
+    const status = String(current["status"]);
+    if (step === "approve") {
+      if (status !== "draft") throw fail("not_draft");
+      await checkSupplier(tx, current["supplier_id"]);
+      const lines = await all(tx, s.items, { [s.parent]: docId });
+      if (lines.length === 0) throw fail("lines_invalid");
+      for (const line of lines) {
+        if ((await tx.get("products", String(line["product_id"])))?.["status"] !== "active") throw fail("product_inactive");
+      }
+    } else if (status !== "draft" && status !== "approved") throw fail("status_invalid");
+    const patch: Row = step === "approve"
+      ? { status: "approved", approved_at: Date.now(), approved_by: scope.userId }
+      : { status: "cancelled", cancel_reason: why };
+    await tx.update(s.table, docId, patch, expectedVersion);
+    await tx.audit({ ...operation, entityId: docId, metadata: { from: status } });
+  })()), operation));
+}
+
+export const approvePurchaseRequest = (store: PurchaseStore, scope: Scope, docId: string, expectedVersion?: number) => move("request", "approve", store, scope, docId, undefined, expectedVersion);
+export const cancelPurchaseRequest = (store: PurchaseStore, scope: Scope, docId: string, reason: string, expectedVersion?: number) => move("request", "cancel", store, scope, docId, reason, expectedVersion);
+export const approvePurchaseOrder = (store: PurchaseStore, scope: Scope, docId: string, expectedVersion?: number) => move("order", "approve", store, scope, docId, undefined, expectedVersion);
+export const cancelPurchaseOrder = (store: PurchaseStore, scope: Scope, docId: string, reason: string, expectedVersion?: number) => move("order", "cancel", store, scope, docId, reason, expectedVersion);
+
+export interface PurchaseConversion {
+  /** Left out: the supplier of the request. */
+  supplierId?: string | undefined;
+  businessDate?: string | undefined;
+  expectedDate?: string | null | undefined;
+  invoiceDiscount?: number | undefined;
+  /** One price for EVERY line of the request. */
+  prices: readonly { requestItemId: string; unitPrice: number; discount?: number | undefined; tax?: number | undefined }[];
+  expectedVersion?: number | undefined;
+}
+
+/** An approved request becomes one DRAFT order with the same lines; the request is then \`converted\` (final). */
+export async function convertRequestToOrder(
+  store: PurchaseStore, scope: Scope, requestId: string, input: PurchaseConversion, options: { today?: string } = {},
+): Promise<{ id: string; number: string }> {
+  const today = options.today ?? todayText();
+  const operation = { action: "purchase_request.convert", entityType: "purchase_request" };
+  return run((keep) => store.transaction(scope, (tx) => keep((async () => {
+    tx.require("purchases.create");
+    const request = await tx.get("purchase_requests", id(requestId, "not_found"));
+    if (!request) throw fail("not_found");
+    if (request["status"] !== "approved") throw fail("not_approved");
+    const supplierId = input.supplierId ?? (request["supplier_id"] as string | null);
+    if (!supplierId) throw fail("supplier_not_found");
+    const head = header("order", { businessDate: input.businessDate ?? today, supplierId, expectedDate: input.expectedDate }, today);
+    if (head["expected_date"] && String(head["expected_date"]) < String(head["business_date"])) throw fail("expected_date_invalid");
+    await checkSupplier(tx, supplierId);
+    const items = await all(tx, "purchase_request_items", { purchase_request_id: requestId });
+    const prices = new Map(input.prices.map((p) => [p.requestItemId, p]));
+    if (prices.size !== input.prices.length || prices.size !== items.length) throw fail("price_invalid");
+    const lines: Row[] = [];
+    for (const item of items) {
+      const price = prices.get(String(item["id"]));
+      if (!price) throw fail("price_invalid");
+      if ((await tx.get("products", String(item["product_id"])))?.["status"] !== "active") throw fail("product_inactive");
+      const line: Row = {
+        request_item_id: item["id"] as string, product_id: item["product_id"] as string, product_unit_id: item["product_unit_id"] as string | null,
+        unit_quantity: item["unit_quantity"] as number, unit_factor: item["unit_factor"] as number, quantity: item["quantity"] as number,
+        unit_price: price.unitPrice, discount: price.discount ?? 0, tax: price.tax ?? 0,
+      };
+      line["line_total"] = totalsOf([line], 0).lineTotals[0] as number;
+      lines.push(line);
+    }
+    const t = totalsOf(lines, input.invoiceDiscount ?? 0);
+    const taken = new Set((await all(tx, "purchase_orders")).map((r) => String(r["order_no"]).toUpperCase()));
+    let n = taken.size + 1;
+    let number: string;
+    do number = `PO-${String(n++).padStart(6, "0")}`; while (taken.has(number));
+    const orderId = await tx.insert("purchase_orders", {
+      ...head, order_no: number, request_id: requestId, status: "draft", subtotal: t.subtotal, discount: t.discount, tax: t.tax, total: t.total,
+    });
+    for (const line of lines) await tx.insert("purchase_order_items", { ...line, purchase_order_id: orderId });
+    await tx.update("purchase_requests", requestId, { status: "converted" }, input.expectedVersion);
+    await tx.audit({ action: "purchase_order.create", entityType: "purchase_order", entityId: orderId, metadata: { lines: String(lines.length), request: requestId } });
+    await tx.audit({ ...operation, entityId: requestId, metadata: { order: orderId } });
+    return { id: orderId, number };
+  })()), operation));
+}
