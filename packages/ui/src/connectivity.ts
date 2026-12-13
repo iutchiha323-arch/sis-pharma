@@ -96,7 +96,12 @@ export interface ConnectionInput {
 
 export type ConnectionAction = "retry" | "review";
 
+export type ConnectionCode =
+  | "notConfigured" | "unknown" | "conflict" | "failed" | "offline" | "syncing" | "pending" | "neverSynced" | "unknownTime" | "upToDate";
+
 export interface ConnectionView {
+  /** Which case this is, so another language can word it without deciding again (3.15.3). */
+  readonly code: ConnectionCode;
   /** "banner": a card the person must notice. "quiet": a small line that is always allowed to be there. */
   readonly presentation: "banner" | "quiet";
   readonly status: StatusKind;
@@ -114,9 +119,9 @@ export const CONNECTION_TEXT = Object.freeze({
   reviewConflicts: "مراجعة التعارضات",
 } as const);
 
-function view(status: StatusKind, title: string, message: string, presentation: ConnectionView["presentation"], action: ConnectionAction | null = null): ConnectionView {
+function view(code: ConnectionCode, status: StatusKind, title: string, message: string, presentation: ConnectionView["presentation"], action: ConnectionAction | null = null): ConnectionView {
   const actionLabel = action === "retry" ? CONNECTION_TEXT.retrySync : action === "review" ? CONNECTION_TEXT.reviewConflicts : null;
-  return { presentation, status, heading: withStatusWord(status, title), message, action, actionLabel, live: status === "warning" || status === "danger" ? "assertive" : "polite" };
+  return { code, presentation, status, heading: withStatusWord(status, title), message, action, actionLabel, live: status === "warning" || status === "danger" ? "assertive" : "polite" };
 }
 
 const waiting = (pending: number): string => (pending === 0 ? "" : pending === 1 ? "يوجد تغيير واحد محفوظ على هذا الجهاز وينتظر الإرسال." : `يوجد ${arabicCount(pending, CHANGE)} محفوظة على هذا الجهاز وتنتظر الإرسال.`);
@@ -130,16 +135,17 @@ export function connectionStatus(input: ConnectionInput): ConnectionView {
 
   if (sync.phase === "notConfigured") {
     // Nothing depends on a connection yet: no offline banner, no counts. Just the plain truth.
-    return view("info", "المزامنة غير مفعّلة", "بياناتك محفوظة على هذا الجهاز فقط، ولا توجد نسخة منها على جهاز آخر.", "quiet");
+    return view("notConfigured", "info", "المزامنة غير مفعّلة", "بياناتك محفوظة على هذا الجهاز فقط، ولا توجد نسخة منها على جهاز آخر.", "quiet");
   }
 
   if (!isCount(sync.pendingCount) || !isCount(sync.conflictCount)) {
     // A bad number is not read as zero: nothing is claimed.
-    return view("info", "حالة المزامنة غير معروفة", "تعذّر معرفة ما ينتظر الإرسال. بياناتك محفوظة على هذا الجهاز.", "quiet");
+    return view("unknown", "info", "حالة المزامنة غير معروفة", "تعذّر معرفة ما ينتظر الإرسال. بياناتك محفوظة على هذا الجهاز.", "quiet");
   }
 
   if (sync.conflictCount > 0) {
     return view(
+      "conflict",
       "warning",
       `يوجد ${arabicCount(sync.conflictCount, CONFLICT)} في المزامنة`,
       "لن يُستبدل أي إصدار قبل أن تقرّر أنت. بياناتك على هذا الجهاز كما هي.",
@@ -149,23 +155,23 @@ export function connectionStatus(input: ConnectionInput): ConnectionView {
   }
 
   if (sync.phase === "failed") {
-    return view("warning", "تعذّرت المزامنة", `بياناتك محفوظة على هذا الجهاز ولم تُفقد. ${waiting(sync.pendingCount)}`.trim(), "banner", "retry");
+    return view("failed", "warning", "تعذّرت المزامنة", `بياناتك محفوظة على هذا الجهاز ولم تُفقد. ${waiting(sync.pendingCount)}`.trim(), "banner", "retry");
   }
 
   if (connectivity === "offline") {
     const tail = sync.pendingCount === 0 ? "يمكنك متابعة العمل، وما تفعله يُحفظ على هذا الجهاز ويُرسل عند عودة الاتصال." : `${waiting(sync.pendingCount)} تُرسل عند عودة الاتصال.`;
-    return view("info", "أنت تعمل دون اتصال", tail, "banner");
+    return view("offline", "info", "أنت تعمل دون اتصال", tail, "banner");
   }
 
-  if (sync.phase === "syncing") return view("info", "جارٍ المزامنة", "لا تُغلق التطبيق حتى تنتهي.", "quiet");
+  if (sync.phase === "syncing") return view("syncing", "info", "جارٍ المزامنة", "لا تُغلق التطبيق حتى تنتهي.", "quiet");
 
-  if (sync.pendingCount > 0) return view("info", "تغييرات تنتظر الإرسال", waiting(sync.pendingCount), "quiet");
+  if (sync.pendingCount > 0) return view("pending", "info", "تغييرات تنتظر الإرسال", waiting(sync.pendingCount), "quiet");
 
   const ago = timeAgoText(sync.lastSyncedAt, now);
-  if (sync.lastSyncedAt === null) return view("info", "لم تتم أي مزامنة بعد", "بياناتك محفوظة على هذا الجهاز.", "quiet");
+  if (sync.lastSyncedAt === null) return view("neverSynced", "info", "لم تتم أي مزامنة بعد", "بياناتك محفوظة على هذا الجهاز.", "quiet");
   // A success needs a real, valid time. A bad or future time is not claimed as one.
-  if (ago === null) return view("info", "وقت آخر مزامنة غير معروف", "بياناتك محفوظة على هذا الجهاز.", "quiet");
-  return view("success", "المزامنة محدّثة", `آخر مزامنة ناجحة ${ago}.`, "quiet");
+  if (ago === null) return view("unknownTime", "info", "وقت آخر مزامنة غير معروف", "بياناتك محفوظة على هذا الجهاز.", "quiet");
+  return view("upToDate", "success", "المزامنة محدّثة", `آخر مزامنة ناجحة ${ago}.`, "quiet");
 }
 
 // ---------------------------------------------------------------- a feature that needs a connection
