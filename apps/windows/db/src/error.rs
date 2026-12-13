@@ -8,8 +8,12 @@ pub enum DbError {
     NotOpen,
     /// A database is already open; close it first.
     AlreadyOpen,
-    /// The key store does not give a key yet (Windows Credential Manager comes in task 3.18.3).
+    /// There is no key store in this program (any system but Windows). On Windows the key store is Credential Manager (task 3.18.3).
     KeyStoreNotReady,
+    /// The database file has data but its key is not in the key store. No new key is made: that would not open the data and would hide the loss.
+    KeyMissing,
+    /// The key store could not be read or written, or the random source failed. Nothing was created.
+    KeyStoreFailed,
     /// The key is not 64 lowercase hex characters, or it is all zeros.
     KeyInvalid,
     /// SQLCipher is not really in this program: the file would have been plain text.
@@ -41,6 +45,8 @@ impl DbError {
             DbError::NotOpen => "not_open",
             DbError::AlreadyOpen => "already_open",
             DbError::KeyStoreNotReady => "key_store_not_ready",
+            DbError::KeyMissing => "key_missing",
+            DbError::KeyStoreFailed => "key_store_failed",
             DbError::KeyInvalid => "key_invalid",
             DbError::CipherUnavailable => "cipher_unavailable",
             DbError::WrongKey => "wrong_key",

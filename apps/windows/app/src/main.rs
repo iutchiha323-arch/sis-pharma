@@ -1,18 +1,19 @@
 // Task 3.18.1: the first Windows app. A Tauri 2 window that shows the web export of apps/mobile (apps/mobile/dist).
 // Task 3.18.2: it now also holds the encrypted database layer and offers five commands to the page (src/commands.rs): open, exec, query, run, close.
-// The page cannot use them yet (the TypeScript bridge is 3.18.4) and `open` answers `key_store_not_ready` until the key store of 3.18.3 exists.
+// Task 3.18.3: the database key comes from Windows Credential Manager (crate `sis-windows-keystore`); it never leaves Rust.
+// The page cannot use the commands yet: the TypeScript bridge is 3.18.4.
 // At start it writes the SQLCipher version linked into this program in the window title, so the owner can read it on a real PC.
 // Not verified on a real Windows PC yet.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod commands;
 
-use sis_windows_db::{Database, KeyStoreNotReady};
+use sis_windows_db::Database;
 use tauri::Manager;
 
 fn main() {
     let app = tauri::Builder::default()
-        .manage(Database::new(Box::new(KeyStoreNotReady)))
+        .manage(Database::new(sis_windows_keystore::system_key_source()))
         .invoke_handler(tauri::generate_handler![
             commands::db_open,
             commands::db_exec,

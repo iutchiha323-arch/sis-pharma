@@ -13,6 +13,8 @@ tauri = { version = "2", features = [] }
 sis-cipher-check = { path = "../../windows-spike/cipher-check" }
 # Task 3.18.2: the database layer. The Tauri commands in src/commands.rs only call it.
 sis-windows-db = { path = "../db" }
+# Task 3.18.3: the database key lives in Windows Credential Manager. The app only asks for the key source; it never sees a key.
+sis-windows-keystore = { path = "../keystore" }
 # Only for the error and reply shapes the commands send to the page.
 serde = { version = "1", features = ["derive"] }
 

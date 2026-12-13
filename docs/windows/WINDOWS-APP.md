@@ -1,13 +1,13 @@
 # Windows app (task 3.18)
 
-STATUS: 3.18.1 and 3.18.2 are code complete. NOT built on Windows yet. NOT run on a real PC.
+STATUS: 3.18.1, 3.18.2 and 3.18.3 are code complete. NOT built on Windows yet. NOT run on a real PC.
 Why split: the Windows app needs a Rust database layer, a Windows key store and a bridge to the web code. Each is one task in its own conversation.
 
 | Part | What | State |
 |---|---|---|
 | 3.18.1 | Tauri 2 window that shows the web export; the workflow that builds the .exe; the platform "windows" that provides nothing yet; the browser database refuses to open inside it | code complete, not built on Windows |
 | 3.18.2 | Rust commands: open, exec, query, run, close on the SQLCipher database (reusing `cipher-check`) with tests | code complete; Rust tests written, run by the owner in Codespaces; not built on Windows |
-| 3.18.3 | Key storage in Windows Credential Manager (Rust crate to review for license), a key never leaves Rust | not started |
+| 3.18.3 | Key storage in Windows Credential Manager (Rust crate to review for license), a key never leaves Rust | code complete; Rust tests written, run by the owner in Codespaces (in-memory store) and on the Windows runner (real Credential Manager); not built on Windows |
 | 3.18.4 | TypeScript `SqlDriver` and secret vault that call the Rust commands; Argon2id engine decision; sign-in on Windows | not started |
 | 3.18.5 | Real PC check list result, WebView2 on old Windows 10, update of the limits notice | not started |
 
@@ -28,6 +28,30 @@ Why split: the Windows app needs a Rust database layer, a Windows key store and 
 - Tests: `apps/windows/db/tests/database.rs` (22 tests on a real SQLCipher file: encrypted on disk, reopen, wrong key, no key source, bad keys, double open, closed state, Arabic folder names, forbidden statements, values, injection text kept as data, errors, transactions, 4 threads, PRAGMAs) and `guard.rs` (4 tests). `scripts/test/windows-db.test.mjs` checks the text and wiring and runs in `pnpm test`.
 - Workflow `Windows app` now runs `cargo test -p sis-windows-db` on the Windows runner before it builds the program.
 
+## What 3.18.3 contains
+- Crate `apps/windows/keystore` (`sis-windows-keystore`, member of the same Cargo workspace): the database key lives in Windows Credential Manager (name `SIS PHARMA`, account `database-key-v1`). The value is the same shape as on Android: 64 lowercase hex characters (256 bits).
+- Library decision: crate `keyring` 3 with `default-features = false, features = ["windows-native"]`, declared for Windows only (`[target.'cfg(windows)'.dependencies]`). License `MIT OR Apache-2.0`. The license of it and of everything it pulls in is checked by the step `Licenses of every Rust package` of the workflow (fails on a license outside the list). Random bytes come from the crate `getrandom` 0.3 (the operating system's source), already in `Cargo.lock`. Our crates keep `#![forbid(unsafe_code)]`.
+- `CredentialKeySource` is a `KeySource` (the trait of 3.18.2). `Database::open` now asks `key_for(<path of sis-pharma.db>)`; the default of `key_for` is `key()`, so the sources of 3.18.2 are unchanged. The decision table (`key_source.rs`):
+  - stored value is a valid key: used.
+  - stored value is anything else: `key_invalid`, left as it is (never overwritten).
+  - the store cannot be read, or written, or the read-back differs, or the random source fails or gives zeros: `key_store_failed`, nothing created.
+  - nothing stored and the database file has bytes (or cannot be checked): `key_missing`. NO new key is made and the file is not touched (SPEC rule 9). A new key could not open the old data and would hide the loss.
+  - nothing stored and no database yet (missing or empty file): 32 random bytes are made, stored, read back, then used.
+- New error codes: `key_missing`, `key_store_failed` (`sis-windows-db` `DbError`). The page never sees a key; `commands.rs` still has no key, path or secret in any command.
+- On any system but Windows `system_key_source()` is `KeyStoreNotReady` (the program is only built on Windows).
+- Tests: `apps/windows/keystore/tests/key_source.rs` (18 tests: the rules above, errors never show the stored value, and the key source with a real SQLCipher file: first open makes the key, the file holds neither the data nor the key as text, reopen works, a lost key leaves the file byte for byte the same, another valid key gives `wrong_key`), `windows_store.rs` (Windows only, real Credential Manager: write, read, replace, remove, a second handle, the full database flow, removing the credential), two tests in `apps/windows/db/tests/database.rs`, and `scripts/test/windows-keystore.test.mjs` (text and wiring; runs in `pnpm test`).
+- Workflow `Windows app` runs `cargo test -p sis-windows-keystore` on the Windows runner before it builds the program. The tests use their own credential names and remove them at the end.
+
+## Not verified in 3.18.3 (said plainly)
+- No Rust compiler was available in the session that wrote 3.18.3: the Rust code and its tests were written and read carefully but NOT compiled there. The owner's run of `cargo test` in Codespaces (Linux) is the first compile of the `keystore` crate without the Windows part. Report the first compile error if there is one.
+- `windows_store.rs` (the `keyring` calls) is compiled only on Windows: first by the workflow. The names used (`Entry::new`, `get_password`, `set_password`, `delete_credential`, `keyring::Error::NoEntry`) are from the `keyring` 3 documentation and were not checked against a compiler. The version that Cargo picks (3.x) was not looked up online when this was written.
+- `apps/windows/Cargo.lock` is committed but has no entries yet for `keyring` and what it pulls in. Cargo adds them on the first build (the task script commits the updated file after the Codespaces run); the next green run of the workflow uploads the lock it used as the artifact `windows-app-cargo-lock`.
+- Whether the Credential Manager of a GitHub Windows runner accepts a stored credential was not tested. If the tests of `windows_store.rs` fail there, that is the finding, not a reason to hide the test.
+- What Credential Manager gives: Windows encrypts the credential for the signed-in Windows user. What it does NOT give: protection from another program running as the same Windows user, or from an administrator. The credential can also be copied away by the user. The `keyring` crate stores it with the persistence "enterprise"; whether that makes it roam with a domain profile was not checked.
+- The key is NOT backed up. If the credential is deleted (another Windows user, a Windows reinstall, a cleaned profile) while `sis-pharma.db` stays, the local data cannot be read and `db_open` answers `key_missing`. Moving or recovering the key belongs to stage 9 (backup and restore); it is not designed yet.
+- The key string is not wiped from memory: decision of 3.18.3 is not to add `zeroize` now. SQLCipher keeps its own copy of the key for as long as the connection is open, and Rust may copy a `String` while it moves, so wiping one copy would give little and look like more than it is. The key is never printed, logged, put in an error, or sent to the page.
+- Nothing was started on a real PC.
+
 ## Owner check on a real Windows 10 or 11 PC (after the workflow is green)
 1. Actions -> "Windows app" -> Run workflow. When it ends, download the artifact `sis-pharma-windows-preview` and unzip it.
 2. Start `sis-windows-app.exe`. The program is not signed, so Windows SmartScreen may warn: "More info" then "Run anyway". Signing is task 12.6.
@@ -41,7 +65,7 @@ Why split: the Windows app needs a Rust database layer, a Windows key store and 
 - No database exists in the Windows app yet, no key is stored, nobody can sign in. The program is unsigned.
 - No Rust compiler was available in the session that wrote 3.18.2: the Rust code and its tests were written and read carefully but NOT compiled there. The owner's run of `cargo test -p sis-windows-db` in Codespaces (Linux) is the first compile; the Windows run is the workflow step. Report the first compile error if there is one.
 - The Tauri commands (`commands.rs`, `main.rs`) are not compiled by the Codespaces run (it needs Linux WebKit libraries); they are compiled only by the Windows workflow. `#[tauri::command(async)]`, `AppHandle` and `RunEvent::Exit` are used as in the Tauri 2 documentation but were not checked against a compiler.
-- The page cannot call the commands yet (no bridge: 3.18.4) and `db_open` cannot succeed until 3.18.3. Nothing in the app opens a database on Windows yet.
-- The key string is not wiped from memory after the open (no `zeroize` crate in the project). Whether to add one is a decision for 3.18.3.
+- The page cannot call the commands yet (no bridge: 3.18.4). Since 3.18.3 `db_open` can succeed on Windows, but nothing in the app calls it yet.
+- The key string is not wiped from memory after the open. Decision of 3.18.3: no `zeroize` crate for now (see "Not verified in 3.18.3").
 - The guard is text-based on purpose. It has no SQL parser; it refuses too much rather than too little.
 - `apps/windows/Cargo.lock` does not exist yet: download the artifact `windows-app-cargo-lock` after the first green run and commit it.

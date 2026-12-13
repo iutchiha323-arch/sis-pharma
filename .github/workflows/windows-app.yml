@@ -3,6 +3,7 @@ name: Windows app
 # Job 1 builds the web export of apps/mobile on Linux (the same command as the task scripts). Job 2 builds the Tauri 2 program on a real
 # Windows runner with that export inside, and uploads the .exe. It is NOT started there (a runner has no screen): the owner starts it on a PC.
 # Task 3.18.2 adds one step before the build: the tests of the database layer (apps/windows/db) run on the Windows runner.
+# Task 3.18.3 adds one more: the tests of the key store (apps/windows/keystore), which use the REAL Windows Credential Manager of the runner.
 on:
   workflow_dispatch:
 permissions:
@@ -66,6 +67,12 @@ jobs:
           cargo test --manifest-path apps/windows/Cargo.toml -p sis-windows-db -- --nocapture
           if ($LASTEXITCODE -ne 0) { throw "the database layer tests failed on Windows" }
           "### Database layer (3.18.2)`nTests of sis-windows-db passed on this Windows runner (SQLCipher version is printed in the test log)." | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+      - name: Key store tests on Windows, real Credential Manager (task 3.18.3)
+        shell: pwsh
+        run: |
+          cargo test --manifest-path apps/windows/Cargo.toml -p sis-windows-keystore -- --nocapture
+          if ($LASTEXITCODE -ne 0) { throw "the key store tests failed on Windows" }
+          "### Key store (3.18.3)`nTests of sis-windows-keystore passed on this Windows runner, including the ones that use the real Credential Manager. A runner is not a customer PC." | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
       - name: Build the Windows program (release)
         shell: pwsh
         run: cargo build --release --features custom-protocol --manifest-path apps/windows/Cargo.toml -p sis-windows-app

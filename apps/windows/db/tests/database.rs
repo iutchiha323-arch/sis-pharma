@@ -338,3 +338,36 @@ fn the_pragmas_the_app_sets_at_start_work_through_exec_and_query() {
     let version = db.query("PRAGMA cipher_version", &[]).unwrap();
     assert!(version[0]["cipher_version"].is_string());
 }
+
+// ---------------------------------------------------------------- task 3.18.3: the key source is told which file is opened
+
+struct Spy {
+    seen: std::sync::Arc<std::sync::Mutex<Option<PathBuf>>>,
+}
+
+impl KeySource for Spy {
+    fn key(&self) -> Result<String, DbError> {
+        Ok(key_a())
+    }
+
+    fn key_for(&self, database_file: &std::path::Path) -> Result<String, DbError> {
+        *self.seen.lock().unwrap() = Some(database_file.to_path_buf());
+        Ok(key_a())
+    }
+}
+
+#[test]
+fn open_asks_the_key_source_with_the_real_database_path() {
+    let dir = scratch("key-for-path");
+    let seen = std::sync::Arc::new(std::sync::Mutex::new(None));
+    let db = Database::new(Box::new(Spy { seen: seen.clone() }));
+    db.open(&dir).expect("open");
+    assert_eq!(*seen.lock().unwrap(), Some(dir.join(DATABASE_FILE)));
+}
+
+#[test]
+fn the_two_codes_of_the_key_store_are_stable_words() {
+    assert_eq!(DbError::KeyMissing.code(), "key_missing");
+    assert_eq!(DbError::KeyStoreFailed.code(), "key_store_failed");
+    assert_eq!(DbError::KeyMissing.message(), "database error: key_missing");
+}

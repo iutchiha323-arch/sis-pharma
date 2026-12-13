@@ -1,13 +1,13 @@
 //! One SQLCipher connection and the five operations of task 3.18.2: open, exec, query, run, close.
 //! What this file decides:
-//! - The page never gives a key and never gives a path. The key comes from a `KeySource` (task 3.18.3 will read Windows Credential Manager),
+//! - The page never gives a key and never gives a path. The key comes from a `KeySource` (task 3.18.3: Windows Credential Manager, crate `apps/windows/keystore`),
 //!   the file is always `sis-pharma.db` inside the folder Rust chooses.
 //! - The opening code of task 3.17 (`sis_cipher_check::open_encrypted`) does the real work: it checks the key format, applies it and
 //!   proves SQLCipher is really in the program and that the key opens the file. This file adds no second way to open a database.
 //! - ONE connection, behind a lock. Calls from the page therefore run one at a time, so `BEGIN IMMEDIATE` ... `COMMIT` sent as separate
 //!   calls belongs to the same connection (as on Android). Keeping two transactions apart is the job of the TypeScript storage layer.
 //! - Errors carry fixed codes. Only `Sql` carries text (SQLite's own, never a row value); see `error.rs`.
-//! Not done here: wiping the key from memory after the open (there is no zeroize crate in the project yet), and the key store itself.
+//! Not done here: wiping the key from memory after the open (decided in 3.18.3: no `zeroize` crate, see docs/windows/WINDOWS-APP.md).
 use crate::error::DbError;
 use crate::guard::check_sql;
 use crate::value::{json_of, param_of};
@@ -23,9 +23,15 @@ pub const DATABASE_FILE: &str = "sis-pharma.db";
 /// Where the database key comes from. The key is 64 lowercase hex characters (256 bits), like on Android.
 pub trait KeySource: Send + Sync {
     fn key(&self) -> Result<String, DbError>;
+
+    /// The key for this database file. `open` always calls this one. The default is `key()`; the Windows key store overrides it because it
+    /// must know whether the file already holds data before it may make a new key (task 3.18.3).
+    fn key_for(&self, _database_file: &Path) -> Result<String, DbError> {
+        self.key()
+    }
 }
 
-/// The key source of 3.18.2: there is none yet. Opening refuses with `key_store_not_ready` and touches no file.
+/// A key source that has no key: opening refuses with `key_store_not_ready` and touches no file. The real program uses it on any system but Windows.
 pub struct KeyStoreNotReady;
 
 impl KeySource for KeyStoreNotReady {
@@ -83,12 +89,12 @@ impl Database {
         if guard.is_some() {
             return Err(DbError::AlreadyOpen);
         }
-        let key = self.key_source.key()?;
+        let path = dir.join(DATABASE_FILE);
+        let key = self.key_source.key_for(&path)?;
         if key.bytes().all(|b| b == b'0') {
             return Err(DbError::KeyInvalid); // an empty or all-zero key is a bug in the key source, never a real key
         }
         std::fs::create_dir_all(dir).map_err(|_| DbError::OpenFailed)?;
-        let path = dir.join(DATABASE_FILE);
         let connection = open_encrypted(&path, &key).map_err(from_cipher)?;
         let version = cipher_version(&connection).ok_or(DbError::CipherUnavailable)?;
         *guard = Some(connection);

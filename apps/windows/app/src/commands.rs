@@ -1,7 +1,7 @@
 // Task 3.18.2: the five commands the page can call on the encrypted database. Each one only calls `sis-windows-db`.
-// What is NOT here, on purpose: no command takes a key or a file path (the key comes from the key store of 3.18.3, the file is always
+// What is NOT here, on purpose: no command takes a key or a file path (the key comes from the Windows key store of 3.18.3, the file is always
 // `sis-pharma.db` in the app data folder), no command returns a key, and nothing prints or logs.
-// The page cannot reach them yet: the TypeScript side that calls them is task 3.18.4. Until 3.18.3, `db_open` answers `key_store_not_ready`.
+// The page cannot reach them yet: the TypeScript side that calls them is task 3.18.4. `db_open` makes or reads the key in Credential Manager (3.18.3).
 use serde::Serialize;
 use sis_windows_db::{Database, DbError, Map, Value};
 use tauri::{AppHandle, Manager, State};

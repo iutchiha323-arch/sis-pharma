@@ -24,7 +24,7 @@ const NAMES = ["db_open", "db_exec", "db_query", "db_run", "db_close"];
 
 test("the database layer is its own crate with three dependencies, and it shares ONE copy of SQLCipher with cipher-check", () => {
   const ws = read("apps/windows/Cargo.toml");
-  assert.match(ws, /members = \["app", "db"\]/);
+  assert.match(ws, /members = \["app", "db", "keystore"\]/);
   const m = read("apps/windows/db/Cargo.toml");
   assert.match(m, /^name = "sis-windows-db"$/m);
   assert.match(m, /^sis-cipher-check = \{ path = "\.\.\/\.\.\/windows-spike\/cipher-check" \}$/m);
@@ -79,7 +79,7 @@ test("exactly five commands, all registered, none takes a key or a path, none re
   assert.match(code, /app\.path\(\)\.app_data_dir\(\)/, "the folder is chosen by Rust");
   const handler = /generate_handler!\[([\s\S]*?)\]/.exec(noComments(main))?.[1] ?? "";
   assert.deepEqual([...handler.matchAll(/commands::(\w+)/g)].map((m) => m[1]), NAMES);
-  assert.match(noComments(main), /\.manage\(Database::new\(Box::new\(KeyStoreNotReady\)\)\)/, "until 3.18.3 there is no key source");
+  assert.match(noComments(main), /\.manage\(Database::new\(sis_windows_keystore::system_key_source\(\)\)\)/, "since 3.18.3 the key source is the Windows key store (the 3.18.3 rules are in windows-keystore.test.mjs)");
   assert.match(noComments(main), /RunEvent::Exit/);
 });
 
