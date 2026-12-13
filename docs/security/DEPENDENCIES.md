@@ -1,6 +1,6 @@
 # Dependency review (task 2.9.2.2)
 
-Generated 2026-12-12 by `node scripts/deps-review.mjs write-doc` from `docs/security/dependency-review.json`, the workspace `package.json` files and `pnpm-lock.yaml`. Do not edit by hand.
+Generated 2026-12-13 by `node scripts/deps-review.mjs write-doc` from `docs/security/dependency-review.json`, the workspace `package.json` files and `pnpm-lock.yaml`. Do not edit by hand.
 
 ## Rule
 Every direct dependency must be listed in `docs/security/dependency-review.json` with its exact version range, an allowed license and a reason. `pnpm check:deps` (part of `pnpm test`) fails if a dependency is added, if a range changes without being reviewed, if a dependency is not from the registry as a plain version range, if a license is outside the policy, or if an entry is no longer used. When it fails, edit the manifest in the same commit so the change is seen in review.
@@ -18,22 +18,25 @@ Allowed licenses: MIT, Apache-2.0, BSD-2-Clause, BSD-3-Clause, ISC, MIT AND OFL-
 | Name | Kind | Ranges in use | Resolved | License | Why it is here |
 |---|---|---|---|---|---|
 | `com.lambdapioneer.argon2kt:argon2kt` | native (apps/mobile/modules/sis-argon2/android) | `1.6.0` | 1.6.0 | MIT | Argon2id password hashing engine, wrapped by apps/mobile/modules/sis-argon2. Decision and checks: docs/security/ARGON2ID-LIBRARY.md (task 2.6.1). |
+| `@expo-google-fonts/cairo` | runtime (apps/mobile) | `^0.4.2` | 0.4.2 | MIT AND OFL-1.1 | The Cairo font files (task 3.2). Package license MIT; the fonts are SIL Open Font License 1.1, free to embed and redistribute with the app. |
+| `@expo/metro-runtime` | runtime (apps/mobile) | `~58.0.19` | 58.0.19 | MIT | Metro runtime that Expo web builds need in order to start (task 3.16.2). |
 | `@types/react` | dev (apps/mobile) | `~19.3.0` | 19.3.3 | MIT | Type definitions for React, used by the mobile app. |
 | `expo` | runtime (apps/mobile) | `^58.0.0` | 58.1.1 | MIT | App framework and Android build tooling (stack decision in docs/SPEC.md). |
 | `expo-crypto` | runtime (apps/mobile) | `~58.0.9` | 58.0.9 | MIT | Cryptographically secure random bytes for keys and session tokens (docs/security/SECRETS-INVENTORY.md, section 5). |
 | `expo-file-system` | runtime (apps/mobile) | `~58.0.16` | 58.0.16 | MIT | Locates and reads the local database file (apps/mobile/src/database.ts), including the check that the file is encrypted. |
+| `expo-font` | runtime (apps/mobile) | `~58.0.12` | 58.0.12 | MIT | Loads the Arabic font files at start-up (task 3.2). |
 | `expo-secure-store` | runtime (apps/mobile) | `~58.0.3` | 58.0.3 | MIT | Device secret store for the database key, audit key, checkpoint and session token (docs/security/SECRETS-INVENTORY.md). |
 | `expo-sqlite` | runtime (apps/mobile) | `~58.0.18` | 58.0.18 | MIT | Local SQLite database, built with SQLCipher encryption (useSQLCipher in apps/mobile/app.json). |
 | `react` | runtime (apps/mobile) | `19.3.0` | 19.3.0 | MIT | UI library (stack decision in docs/SPEC.md). |
+| `react-dom` | runtime (apps/mobile) | `19.3.0` | 19.3.0 | MIT | Renders React in the browser for the web version (task 3.16.2). Same version as react. |
 | `react-native` | runtime (apps/mobile) | `0.88.1` | 0.88.1 | MIT | Native UI runtime for Android (stack decision in docs/SPEC.md). |
+| `react-native-web` | runtime (apps/mobile) | `^0.21.4` | 0.21.4 | MIT | Runs the React Native screens in a browser for the web version (task 3.16.2). The web keeps no encryption guarantee: see packages/ui/src/web-platform.ts. |
 | `typescript` | dev (., apps/mobile, packages/core, packages/db, packages/ui) | `^5.6.3`, `~6.0.3` | 5.9.3, 6.0.3 | Apache-2.0 | Type checker for every workspace. Two ranges are in use: ^5.6.3 (root, core, db, ui) and ~6.0.3 (mobile). |
 | `vitest` | dev (packages/core) | `^2.1.8` | 2.1.9 | MIT | Test runner for @sis/core. |
-| `expo-font` | runtime (apps/mobile) | `~58.0.12` | 58.0.12 | MIT | Loads the Arabic font files at start-up (task 3.2). |
-| `@expo-google-fonts/cairo` | runtime (apps/mobile) | `^0.4.2` | 0.4.2 | MIT AND OFL-1.1 | The Cairo font files (task 3.2). Package license MIT; the fonts are SIL Open Font License 1.1, free to embed and redistribute with the app. |
 
 ## pnpm audit
 
-Run on 2026-12-12. Records what the registry knew on that day; it must be repeated before each release (task 12.4).
+Run on 2026-12-13. Records what the registry knew on that day; it must be repeated before each release (task 12.4).
 
 ### All dependencies
 

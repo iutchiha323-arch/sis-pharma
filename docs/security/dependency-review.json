@@ -106,6 +106,30 @@
       "scope": "native",
       "license": "MIT",
       "reason": "Argon2id password hashing engine, wrapped by apps/mobile/modules/sis-argon2. Decision and checks: docs/security/ARGON2ID-LIBRARY.md (task 2.6.1)."
+    },
+    {
+      "ecosystem": "npm",
+      "name": "react-native-web",
+      "specs": ["^0.21.4"],
+      "scope": "runtime",
+      "license": "MIT",
+      "reason": "Runs the React Native screens in a browser for the web version (task 3.16.2). The web keeps no encryption guarantee: see packages/ui/src/web-platform.ts."
+    },
+    {
+      "ecosystem": "npm",
+      "name": "react-dom",
+      "specs": ["19.3.0"],
+      "scope": "runtime",
+      "license": "MIT",
+      "reason": "Renders React in the browser for the web version (task 3.16.2). Same version as react."
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@expo/metro-runtime",
+      "specs": ["~58.0.19"],
+      "scope": "runtime",
+      "license": "MIT",
+      "reason": "Metro runtime that Expo web builds need in order to start (task 3.16.2)."
     }
   ]
 }
