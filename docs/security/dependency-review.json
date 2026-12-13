@@ -6,7 +6,8 @@
       "BSD-2-Clause",
       "BSD-3-Clause",
       "ISC",
-      "MIT AND OFL-1.1"
+      "MIT AND OFL-1.1",
+      "Apache-2.0 OR MIT"
     ]
   },
   "dependencies": [
@@ -180,6 +181,16 @@
       "scope": "runtime",
       "license": "MIT",
       "reason": "Argon2id (WebAssembly) password hashing engine for the web version, used only by apps/mobile/src/argon2.web.ts; also a dev dependency of @sis/core for the real-vector test. Review: docs/security/ARGON2ID-WEB-LIBRARY.md (task 3.16.4)."
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@tauri-apps/api",
+      "specs": [
+        "^2.13.0"
+      ],
+      "scope": "runtime",
+      "license": "Apache-2.0 OR MIT",
+      "reason": "Tauri 2 JavaScript API: only its invoke function, used by apps/mobile/src/windows-invoke.ts to call the five database commands of the Windows app (task 3.18.4.1). Review: docs/security/TAURI-API-LIBRARY.md."
     }
   ]
 }

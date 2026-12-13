@@ -5,7 +5,7 @@ Generated 2026-12-13 by `node scripts/deps-review.mjs write-doc` from `docs/secu
 ## Rule
 Every direct dependency must be listed in `docs/security/dependency-review.json` with its exact version range, an allowed license and a reason. `pnpm check:deps` (part of `pnpm test`) fails if a dependency is added, if a range changes without being reviewed, if a dependency is not from the registry as a plain version range, if a license is outside the policy, or if an entry is no longer used. When it fails, edit the manifest in the same commit so the change is seen in review.
 
-Allowed licenses: MIT, Apache-2.0, BSD-2-Clause, BSD-3-Clause, ISC, MIT AND OFL-1.1. Anything else needs an explicit owner decision and a policy change.
+Allowed licenses: MIT, Apache-2.0, BSD-2-Clause, BSD-3-Clause, ISC, MIT AND OFL-1.1, Apache-2.0 OR MIT. Anything else needs an explicit owner decision and a policy change.
 
 ## What the check does not cover
 - Transitive dependencies: only `pnpm audit` (below) looks at those.
@@ -20,6 +20,7 @@ Allowed licenses: MIT, Apache-2.0, BSD-2-Clause, BSD-3-Clause, ISC, MIT AND OFL-
 | `com.lambdapioneer.argon2kt:argon2kt` | native (apps/mobile/modules/sis-argon2/android) | `1.6.0` | 1.6.0 | MIT | Argon2id password hashing engine, wrapped by apps/mobile/modules/sis-argon2. Decision and checks: docs/security/ARGON2ID-LIBRARY.md (task 2.6.1). |
 | `@expo-google-fonts/cairo` | runtime (apps/mobile) | `^0.4.2` | 0.4.2 | MIT AND OFL-1.1 | The Cairo font files (task 3.2). Package license MIT; the fonts are SIL Open Font License 1.1, free to embed and redistribute with the app. |
 | `@expo/metro-runtime` | runtime (apps/mobile) | `~58.0.19` | 58.0.19 | MIT | Metro runtime that Expo web builds need in order to start (task 3.16.2). |
+| `@tauri-apps/api` | runtime (apps/mobile) | `^2.13.0` | 2.13.0 | Apache-2.0 OR MIT | Tauri 2 JavaScript API: only its invoke function, used by apps/mobile/src/windows-invoke.ts to call the five database commands of the Windows app (task 3.18.4.1). Review: docs/security/TAURI-API-LIBRARY.md. |
 | `@types/react` | dev (apps/mobile) | `~19.3.0` | 19.3.3 | MIT | Type definitions for React, used by the mobile app. |
 | `expo` | runtime (apps/mobile) | `^58.0.0` | 58.1.1 | MIT | App framework and Android build tooling (stack decision in docs/SPEC.md). |
 | `expo-crypto` | runtime (apps/mobile) | `~58.0.9` | 58.0.9 | MIT | Cryptographically secure random bytes for keys and session tokens (docs/security/SECRETS-INVENTORY.md, section 5). |

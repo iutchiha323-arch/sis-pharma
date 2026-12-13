@@ -161,7 +161,7 @@ test("the documents say what 3.18.3 is, what it does not give, and claim no run 
   assert.match(read("docs/security/SECRETS-INVENTORY.md"), /Windows Credential Manager/);
 });
 
-test("no npm dependency was added by this task", () => {
+test("3.18.3 added no npm dependency: the only Tauri one is the reviewed @tauri-apps/api of task 3.18.4.1, and there is no keyring or credential package", () => {
   const deps = Object.keys(JSON.parse(read("apps/mobile/package.json")).dependencies);
-  assert.ok(!deps.some((d) => /keyring|credential|tauri/i.test(d)));
+  assert.deepEqual(deps.filter((d) => /keyring|credential|tauri/i.test(d)), ["@tauri-apps/api"]);
 });

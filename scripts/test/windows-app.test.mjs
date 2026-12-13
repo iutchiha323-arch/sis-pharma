@@ -134,9 +134,9 @@ test("the failed-open screen shows the limits notice, and the notice has its own
   assert.doesNotMatch(n, /[؀-ۿ]/);
 });
 
-test("no npm dependency was added by this task", () => {
+test("the only Tauri npm dependency is the reviewed @tauri-apps/api (task 3.18.4.1: the commands exist now); 3.18.1 added none", () => {
   const deps = Object.keys(JSON.parse(read("apps/mobile/package.json")).dependencies);
-  assert.ok(!deps.some((d) => /tauri/i.test(d)), "the page must not get the Tauri JavaScript API yet (no command exists)");
+  assert.deepEqual(deps.filter((d) => /tauri/i.test(d)), ["@tauri-apps/api"], "no Tauri plugin and no other Tauri package; the rules of the bridge are in windows-bridge.test.mjs");
 });
 
 test("the Windows documents state the status plainly and claim nothing that was not run", () => {

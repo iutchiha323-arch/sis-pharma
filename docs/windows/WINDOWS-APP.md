@@ -1,6 +1,6 @@
 # Windows app (task 3.18)
 
-STATUS: 3.18.1, 3.18.2 and 3.18.3 are code complete. NOT built on Windows yet. NOT run on a real PC.
+STATUS: 3.18.1, 3.18.2 and 3.18.3 are code complete. NOT built on Windows yet. NOT run on a real PC. Task 3.18.4.1 (the TypeScript bridge; no screen uses it yet) is code complete too.
 Why split: the Windows app needs a Rust database layer, a Windows key store and a bridge to the web code. Each is one task in its own conversation.
 
 | Part | What | State |
@@ -8,7 +8,7 @@ Why split: the Windows app needs a Rust database layer, a Windows key store and 
 | 3.18.1 | Tauri 2 window that shows the web export; the workflow that builds the .exe; the platform "windows" that provides nothing yet; the browser database refuses to open inside it | code complete, not built on Windows |
 | 3.18.2 | Rust commands: open, exec, query, run, close on the SQLCipher database (reusing `cipher-check`) with tests | code complete; Rust tests written, run by the owner in Codespaces; not built on Windows |
 | 3.18.3 | Key storage in Windows Credential Manager (Rust crate to review for license), a key never leaves Rust | code complete; Rust tests written, run by the owner in Codespaces (in-memory store) and on the Windows runner (real Credential Manager); not built on Windows |
-| 3.18.4 | TypeScript `SqlDriver` and secret vault that call the Rust commands; Argon2id engine decision; sign-in on Windows | not started |
+| 3.18.4 | TypeScript `SqlDriver` and secret vault that call the Rust commands; Argon2id engine decision; sign-in on Windows | split in four (3.18.4.1 to 3.18.4.4): 3.18.4.1 code complete, the rest not started |
 | 3.18.5 | Real PC check list result, WebView2 on old Windows 10, update of the limits notice | not started |
 
 ## What 3.18.1 contains
@@ -41,6 +41,22 @@ Why split: the Windows app needs a Rust database layer, a Windows key store and 
 - On any system but Windows `system_key_source()` is `KeyStoreNotReady` (the program is only built on Windows).
 - Tests: `apps/windows/keystore/tests/key_source.rs` (18 tests: the rules above, errors never show the stored value, and the key source with a real SQLCipher file: first open makes the key, the file holds neither the data nor the key as text, reopen works, a lost key leaves the file byte for byte the same, another valid key gives `wrong_key`), `windows_store.rs` (Windows only, real Credential Manager: write, read, replace, remove, a second handle, the full database flow, removing the credential), two tests in `apps/windows/db/tests/database.rs`, and `scripts/test/windows-keystore.test.mjs` (text and wiring; runs in `pnpm test`).
 - Workflow `Windows app` runs `cargo test -p sis-windows-keystore` on the Windows runner before it builds the program. The tests use their own credential names and remove them at the end.
+
+## What 3.18.4.1 contains
+- `packages/db/src/windows-driver.ts` (exported by `@sis/db`): `openWindowsDriver({ invoke })` calls `db_open` and returns a `SqlDriver` (`exec`, `all`, `run`, `close`) plus `cipherVersion`. It is pure: the Tauri `invoke` function is passed in, so Node tests play Rust.
+- The page sends only `sql` and `params`. It never sends or applies a key and never sends a path: Rust owns both (3.18.2, 3.18.3). Parameters are checked BEFORE sending (null, text, finite number): Tauri turns NaN and Infinity into null on the way, which would store a NULL without any error. Replies are checked too (rows of null, text and finite numbers; `changes` a whole number from 0): a wrong shape is `bad_reply`, never a guess.
+- Calls run one at a time, in the order they were made (a transaction is BEGIN ... COMMIT sent as separate calls). After `close` every call is refused with `not_open` without being sent, and `db_close` is sent once.
+- Errors are `WindowsDbError` with a fixed code: the 16 codes of `DbError::code` in Rust, `bridge_failed` (Tauri failed, or the page is not inside Tauri) and `bad_reply`. Only the SQLite text of a `sql` error is kept (cut to 300 characters), so `toStorageError` still sees UNIQUE, rule names and busy. Every other text from Rust or Tauri is dropped, and the original error is not kept as a cause.
+- Library: `@tauri-apps/api` 2.13.0, imported by ONE file, `apps/mobile/src/windows-invoke.ts` (only `invoke`). Reviewed by `node scripts/verify-tauri-api-lib.mjs` (installed package: license, no dependencies, no install scripts, types for `invoke`, same major version as the Rust `tauri` crate, age of the release). Result: `docs/security/TAURI-API-LIBRARY.md`. Its license is written as a choice of two; both were already allowed, and the policy file now also lists the combined text.
+- Tests: `packages/db/test/windows-driver.test.ts` (20 tests: a fake `invoke` on Node's SQLite that copies Tauri's JSON round trip, including the storage layer: migrations, insert, a transaction that rolls back, close) and `scripts/test/windows-bridge.test.mjs` (text and wiring). The old guard of `scripts/test/windows-app.test.mjs` ("no Tauri npm dependency yet") now allows exactly `@tauri-apps/api`.
+- NOT done here: nothing calls the bridge. `database.web.ts` still refuses inside the Windows app (`windows_database_not_ready`); the secret store and the Argon2id engine for Windows are 3.18.4.2 and 3.18.4.3; the wiring and sign-in are 3.18.4.4.
+
+## Not verified in 3.18.4.1 (said plainly)
+- Nothing ran inside a Tauri window or on Windows. The fake `invoke` was written from the Rust code, not recorded from the real program.
+- The shape Tauri rejects with was ASSUMED: the serialized `CommandError` (`{ code, message }`) for a command error, and a plain text or an Error for Tauri's own failures. Anything else becomes `bridge_failed`.
+- That the strict Content-Security-Policy lets the calls through, and that the app's own commands need no extra permission entry in Tauri 2.
+- The npm package and the Rust crate may differ in minor version (see `docs/security/TAURI-API-LIBRARY.md`).
+- The web export was not rebuilt by this task: the new file is imported by nothing, so the export does not contain it.
 
 ## Not verified in 3.18.3 (said plainly)
 - No Rust compiler was available in the session that wrote 3.18.3: the Rust code and its tests were written and read carefully but NOT compiled there. The owner's run of `cargo test` in Codespaces (Linux) is the first compile of the `keystore` crate without the Windows part. Report the first compile error if there is one.
