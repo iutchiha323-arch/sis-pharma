@@ -27,9 +27,13 @@ export interface PurchaseDocDetailsProps {
   readonly kind: PurchaseDocKind;
   readonly id: string;
   readonly onBack: () => void;
+  /** Opens the form for this document (task 4.16.5.4); the button shows only for a draft the person may edit. */
+  readonly onEdit?: (() => void) | undefined;
+  /** A message shown at first, for example after the form saved (task 4.16.5.4). */
+  readonly initialNotice?: "saved" | "unchanged" | undefined;
 }
 
-export function PurchaseDocDetails({ storage, kind, id, onBack }: PurchaseDocDetailsProps) {
+export function PurchaseDocDetails({ storage, kind, id, onBack, onEdit, initialNotice }: PurchaseDocDetailsProps) {
   const { language } = useLanguage();
   const words = purchaseOrderWords(language);
   const [state, setState] = useState<State>({ name: "loading" });
@@ -37,7 +41,7 @@ export function PurchaseDocDetails({ storage, kind, id, onBack }: PurchaseDocDet
   const [step, setStep] = useState<"approve" | "cancel" | null>(null);
   const [reason, setReason] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
-  const [notice, setNotice] = useState<"approved" | "cancelled" | null>(null);
+  const [notice, setNotice] = useState<"approved" | "cancelled" | "saved" | "unchanged" | null>(initialNotice ?? null);
   const [busy, setBusy] = useState(false);
   const reload = useCallback(() => setAttempt((n) => n + 1), []);
 
@@ -162,6 +166,7 @@ export function PurchaseDocDetails({ storage, kind, id, onBack }: PurchaseDocDet
       ) : null}
       {step === null ? (
         <View style={{ gap: layout.itemGap }}>
+          {actions.edit && onEdit !== undefined ? <Button label={words.edit} variant="secondary" onPress={onEdit} fullWidth /> : null}
           {actions.approve ? <Button label={words.approve} onPress={() => { setProblem(null); setNotice(null); setStep("approve"); }} fullWidth /> : null}
           {actions.cancel ? <Button label={words.cancel} variant="secondary" onPress={() => { setProblem(null); setNotice(null); setStep("cancel"); }} fullWidth /> : null}
           <Button label={words.back} variant="secondary" onPress={onBack} fullWidth />

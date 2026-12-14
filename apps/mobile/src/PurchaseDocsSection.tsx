@@ -5,12 +5,13 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { View } from "react-native";
 import { listPurchaseOrders, listPurchaseRequests } from "@sis/core";
 import type { Storage } from "@sis/db";
-import { layout, purchaseDocStatusLabel, purchaseOrderWords, type ColumnDef, type PurchaseDocKind } from "@sis/ui";
+import { layout, purchaseDocFormWords, purchaseDocStatusLabel, purchaseOrderWords, type ColumnDef, type PurchaseDocKind } from "@sis/ui";
 import { NoticeCard } from "./auth/Notice";
 import { Button } from "./components/Button";
 import { Card, CardText } from "./components/Card";
 import { DataList } from "./components/DataList";
 import { PurchaseDocDetails } from "./PurchaseDocDetails";
+import { PurchaseDocForm } from "./PurchaseDocForm";
 import { TextField } from "./components/TextField";
 import { useLanguage } from "./language";
 import { getCurrentSession } from "./session";
@@ -33,18 +34,21 @@ interface DocRow {
 
 type State =
   | { readonly name: "hidden" | "loading" | "failed" }
-  | { readonly name: "ready"; readonly rows: readonly DocRow[]; readonly more: boolean };
+  | { readonly name: "ready"; readonly rows: readonly DocRow[]; readonly more: boolean; readonly canCreate: boolean };
 
 export function PurchaseDocsSection({ storage }: { readonly storage: Storage }) {
   const { language } = useLanguage();
   const words = purchaseOrderWords(language);
+  const form = purchaseDocFormWords(language);
   const [state, setState] = useState<State>({ name: "hidden" });
   const [attempt, setAttempt] = useState(0);
   const [kind, setKind] = useState<PurchaseDocKind>("order");
   const [status, setStatus] = useState("all");
   const [query, setQuery] = useState("");
   const [limit, setLimit] = useState(STEP);
-  const [open, setOpen] = useState<{ readonly kind: PurchaseDocKind; readonly id: string } | null>(null);
+  const [open, setOpen] = useState<{ readonly kind: PurchaseDocKind; readonly id: string; readonly notice?: "saved" | "unchanged" } | null>(null);
+  /** The form (task 4.16.5.4): id null is a new document. */
+  const [editing, setEditing] = useState<{ readonly kind: PurchaseDocKind; readonly id: string | null } | null>(null);
   const retry = useCallback(() => setAttempt((n) => n + 1), []);
 
   useEffect(() => {
@@ -76,7 +80,7 @@ export function PurchaseDocsSection({ storage }: { readonly storage: Storage }) 
           status: String(r["status"]),
           total: kind === "order" && typeof r["total"] === "number" ? r["total"] : null,
         }));
-        show({ name: "ready", rows, more: found.length > limit });
+        show({ name: "ready", rows, more: found.length > limit, canCreate: granted.has("purchases.create") });
       } catch {
         show({ name: "failed" }); // fixed words only
       }
@@ -92,7 +96,19 @@ export function PurchaseDocsSection({ storage }: { readonly storage: Storage }) 
   }, [rows, query]);
 
   if (state.name === "hidden") return null;
-  if (open !== null) return <PurchaseDocDetails storage={storage} kind={open.kind} id={open.id} onBack={() => { setOpen(null); retry(); }} />;
+  if (editing !== null) {
+    return (
+      <PurchaseDocForm storage={storage} kind={editing.kind} editId={editing.id}
+        onSaved={(id, changed) => { setEditing(null); setOpen({ kind: editing.kind, id, notice: changed ? "saved" : "unchanged" }); retry(); }}
+        onCancel={() => { setEditing(null); if (editing.id !== null) setOpen({ kind: editing.kind, id: editing.id }); }} />
+    );
+  }
+  if (open !== null) {
+    return (
+      <PurchaseDocDetails storage={storage} kind={open.kind} id={open.id} onBack={() => { setOpen(null); retry(); }}
+        onEdit={() => { setEditing({ kind: open.kind, id: open.id }); setOpen(null); }} initialNotice={open.notice} />
+    );
+  }
 
   const totalColumn: ColumnDef<DocRow> = { id: "total", header: words.total, kind: "number", value: (r) => r.total };
   const columns: readonly ColumnDef<DocRow>[] = [
@@ -119,6 +135,9 @@ export function PurchaseDocsSection({ storage }: { readonly storage: Storage }) 
             onPress={() => { setKind(k.id); setStatus("all"); setQuery(""); setLimit(STEP); }} />
         ))}
       </View>
+      {state.name === "ready" && state.canCreate ? (
+        <Button label={kind === "request" ? form.newRequest : form.newOrder} onPress={() => setEditing({ kind, id: null })} fullWidth />
+      ) : null}
       {state.name === "loading" ? <CardText role="bodySmall">{words.loading}</CardText> : null}
       {state.name === "failed" ? (
         <>

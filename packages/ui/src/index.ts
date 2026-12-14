@@ -40,3 +40,4 @@ export * from "./stock-count.ts";
 export * from "./purchases.ts";
 export * from "./purchase-receive.ts";
 export * from "./purchase-orders.ts";
+export * from "./purchase-doc-form.ts";
