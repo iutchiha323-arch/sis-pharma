@@ -29,3 +29,4 @@ export * from "./purchases.ts";
 export * from "./purchase-receive.ts";
 export * from "./purchase-orders.ts";
 export * from "./purchase-order-receiving.ts";
+export * from "./cash-shift.ts";
