@@ -90,8 +90,9 @@ const AR = {
     order_not_found: "أمر الشراء غير موجود.",
     order_not_open: "أمر الشراء غير معتمد أو أُغلق.",
     order_has_draft: "لهذا الأمر مسودة فاتورة مفتوحة بالفعل.",
-    order_lines_invalid: "أدخل دفعة لكل سطر من أمر الشراء.",
+    order_lines_invalid: "اختر سطراً واحداً على الأقل من أمر الشراء وأدخل دفعته، دون تكرار سطر.",
     order_supplier: "المورد يجب أن يكون مورد أمر الشراء.",
+    order_over_received: "الكمية أكبر من المتبقي لهذا السطر من أمر الشراء.",
   } as Record<string, string>,
 };
 
@@ -181,8 +182,9 @@ const EN: typeof AR = {
     order_not_found: "The purchase order was not found.",
     order_not_open: "The purchase order is not approved or is closed.",
     order_has_draft: "This order already has an open draft invoice.",
-    order_lines_invalid: "Enter a batch for every line of the order.",
+    order_lines_invalid: "Pick at least one line of the purchase order and enter its batch, without repeating a line.",
     order_supplier: "The supplier must be the supplier of the order.",
+    order_over_received: "The quantity is more than what is still waiting on this line of the purchase order.",
   },
 };
 

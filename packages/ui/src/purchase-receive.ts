@@ -35,7 +35,8 @@ const AR = {
     forbidden: "ليست لديك صلاحية لهذه العملية.",
     failed: "تعذّر الاستلام، ولم يتغيّر شيء.",
     order_not_open: "أمر الشراء غير معتمد أو أُغلق. لم يتغيّر شيء.",
-    order_mismatch: "كميات الفاتورة لا تطابق أمر الشراء. لم يتغيّر شيء.",
+    order_mismatch: "في الفاتورة منتج ليس في أمر الشراء. لم يتغيّر شيء.",
+    order_over_received: "كمية الفاتورة أكبر من المتبقي من أمر الشراء. عدّل المسودة. لم يتغيّر شيء.",
   } as Record<string, string>,
 };
 
@@ -72,7 +73,8 @@ const EN: typeof AR = {
     forbidden: "You are not allowed to do this.",
     failed: "The goods could not be received. Nothing was changed.",
     order_not_open: "The purchase order is not approved or is closed. Nothing was changed.",
-    order_mismatch: "The invoice quantities do not match the order. Nothing was changed.",
+    order_mismatch: "The invoice has a product that is not in the purchase order. Nothing was changed.",
+    order_over_received: "The invoice quantity is more than what is still waiting on the purchase order. Edit the draft. Nothing was changed.",
   },
 };
 

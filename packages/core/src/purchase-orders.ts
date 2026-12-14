@@ -3,6 +3,7 @@
 // Read needs purchases.view, writing needs purchases.create. The audit event is written in the same transaction.
 import { checkExpiryDate } from "./batches.ts";
 import { cleanInvoiceNo, computePurchaseTotals, PurchaseError, type PurchaseStore } from "./purchases.ts";
+import { orderIsComplete, orderProgress, type OrderLineProgress } from "./purchase-order-receiving.ts";
 import { todayText } from "./stock.ts";
 
 type Row = Record<string, string | number | null>;
@@ -406,4 +407,27 @@ export async function convertRequestToOrder(
     await tx.audit({ ...operation, entityId: requestId, metadata: { order: orderId } });
     return { id: orderId, number };
   })()), operation));
+}
+
+// ---- 4.17: how much of an order has arrived. Needs purchases.view (the same read that opens the order). Writes nothing.
+export interface PurchaseOrderReceiving {
+  readonly status: string;
+  /** Every line has arrived in full. */
+  readonly complete: boolean;
+  /** Base units, over all lines. */
+  readonly orderedQuantity: number;
+  readonly receivedQuantity: number;
+  readonly lines: readonly OrderLineProgress[];
+}
+
+export async function getPurchaseOrderReceiving(store: PurchaseStore, scope: Scope, docId: string): Promise<PurchaseOrderReceiving> {
+  return run((keep) => store.read(scope, (r) => keep((async () => {
+    const head = await r.get("purchase_orders", id(docId, "not_found"));
+    if (!head) throw fail("not_found");
+    const lines = await orderProgress(r, docId);
+    return {
+      status: String(head["status"]), complete: orderIsComplete(lines),
+      orderedQuantity: lines.reduce((sum, l) => sum + l.orderedQuantity, 0), receivedQuantity: lines.reduce((sum, l) => sum + l.receivedQuantity, 0), lines,
+    };
+  })())));
 }

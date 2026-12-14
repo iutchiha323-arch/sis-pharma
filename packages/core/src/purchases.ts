@@ -24,6 +24,7 @@
 import { checkBatchNo, checkExpiryDate, expiryOf } from "./batches.ts";
 import { foldForSearch } from "./products.ts";
 import { todayText } from "./stock.ts";
+import { invoiceDiscountShare, orderProgress, proportionalShare } from "./purchase-order-receiving.ts";
 
 type Row = Record<string, string | number | null>;
 type Scope = { pharmacyId: string; userId: string };
@@ -74,7 +75,7 @@ export type PurchaseErrorCode =
   | "duplicate_line" | "quantity_invalid" | "price_invalid" | "discount_invalid" | "tax_invalid" | "amount_too_large"
   | "batch_no_invalid" | "expiry_invalid" | "expiry_in_past" | "product_not_found" | "product_inactive" | "unit_not_found" | "unit_inactive"
   | "batch_no_other_date" | "batch_inactive" | "invoice_taken" | "not_found" | "not_draft" | "reason_required" | "filter_invalid"
-  | "conflict" | "forbidden" | "failed" | "order_not_found" | "order_not_open" | "order_has_draft" | "order_lines_invalid" | "order_supplier";
+  | "conflict" | "forbidden" | "failed" | "order_not_found" | "order_not_open" | "order_has_draft" | "order_lines_invalid" | "order_supplier" | "order_over_received";
 
 export class PurchaseError extends Error {
   readonly code: PurchaseErrorCode;
@@ -403,7 +404,7 @@ export async function createPurchaseDraft(store: PurchaseStore, scope: Scope, in
     if (orderId !== undefined) {
       const order = await tx.get("purchase_orders", orderId);
       if (order === undefined) throw fail("order_not_found");
-      if (order["status"] !== "approved") throw fail("order_not_open");
+      if (order["status"] !== "approved" && order["status"] !== "partially_received") throw fail("order_not_open");
       if (order["supplier_id"] !== supplierId) throw fail("order_supplier");
       if ((await everything(tx, "purchases", { order_id: orderId, status: "draft" })).length > 0) throw fail("order_has_draft");
     }
@@ -656,37 +657,64 @@ export async function getPurchase(store: PurchaseStore, scope: Scope, purchaseId
   });
 }
 
-// ---- 4.16.4: a draft invoice that inherits the lines of an approved purchase order.
+// ---- 4.16.4 / 4.17: a draft invoice that inherits lines of an approved (or partly received) purchase order.
 export interface PurchaseFromOrder {
   invoiceNo: string;
   businessDate?: string | undefined;
-  /** The batch of EVERY order line, read from the delivered packs. */
-  batches: readonly { orderItemId: string; batchNo: string; expiryDate: string }[];
+  /**
+   * The order lines that arrive in THIS delivery, one entry per line, with the batch read from the delivered packs. A line left out is not
+   * in this invoice: it can come in a later one. At least one line.
+   */
+  batches: readonly {
+    orderItemId: string;
+    batchNo: string;
+    expiryDate: string;
+    /** How many of the unit of the order line arrive now. Left out: everything still waiting for that line. */
+    unitQuantity?: number | undefined;
+  }[];
 }
 
+/**
+ * Task 4.17. A draft invoice for ONE delivery of an order. Each chosen line takes the price of the order line; its discount and tax, and the
+ * discount of the whole order, are split by cumulative share so the deliveries add up to the order exactly. A line cannot take more than is
+ * still waiting for it (`order_over_received`). The order must be approved or partly received (`order_not_open` otherwise).
+ */
 export async function createPurchaseDraftFromOrder(
   store: PurchaseStore, scope: Scope, orderId: string, input: PurchaseFromOrder, options: { today?: string } = {},
 ): Promise<{ purchaseId: string; total: number }> {
   const id = cleanId(orderId, "order_not_found");
   // An approved order is frozen by the database, so reading it here is safe; its status is checked again inside the transaction.
-  const { order, items } = await readOnly(store, scope, async (r) => {
+  const { order, progress } = await readOnly(store, scope, async (r) => {
     const found = await r.get("purchase_orders", id);
     if (found === undefined) throw fail("order_not_found");
-    if (found["status"] !== "approved") throw fail("order_not_open");
-    return { order: found, items: await everything(r, "purchase_order_items", { purchase_order_id: id }) };
+    if (found["status"] !== "approved" && found["status"] !== "partially_received") throw fail("order_not_open");
+    return { order: found, progress: await orderProgress(r, id) };
   });
-  const batches = new Map(input.batches.map((b) => [b.orderItemId, b]));
-  if (batches.size !== input.batches.length || batches.size !== items.length) throw fail("order_lines_invalid");
-  const lines = items.map((item): PurchaseLineInput => {
-    const batch = batches.get(text(item["id"]));
-    if (batch === undefined) throw fail("order_lines_invalid");
-    return {
-      productId: text(item["product_id"]), unitId: orNull(item["product_unit_id"]), unitQuantity: whole(item["unit_quantity"]),
-      unitPrice: whole(item["unit_price"]), discount: whole(item["discount"]), tax: whole(item["tax"]),
-      batchNo: batch.batchNo, expiryDate: batch.expiryDate,
-    };
-  });
-  const invoiceDiscount = whole(order["discount"]) - lines.reduce((sum, l) => sum + (l.discount ?? 0), 0);
+  if (!Array.isArray(input.batches) || input.batches.length === 0) throw fail("order_lines_invalid");
+  const chosen = new Map(input.batches.map((b) => [b.orderItemId, b]));
+  if (chosen.size !== input.batches.length) throw fail("order_lines_invalid");
+  const delivering = new Map<string, number>();
+  const lines: PurchaseLineInput[] = [];
+  for (const line of progress) {
+    const pick = chosen.get(line.itemId);
+    if (pick === undefined) continue;
+    const waiting = Math.floor(line.remainingQuantity / line.unitFactor);
+    const units = pick.unitQuantity ?? waiting;
+    if (pick.unitQuantity === undefined && waiting < 1) throw fail("order_over_received");
+    if (!Number.isSafeInteger(units) || units < 1) throw fail("quantity_invalid");
+    const base = units * line.unitFactor;
+    if (base > line.remainingQuantity) throw fail("order_over_received");
+    delivering.set(line.itemId, base);
+    lines.push({
+      productId: line.productId, unitId: line.unitId, unitQuantity: units, unitPrice: line.unitPrice,
+      discount: proportionalShare(line.discount, line.receivedQuantity, line.receivedQuantity + base, line.orderedQuantity),
+      tax: proportionalShare(line.tax, line.receivedQuantity, line.receivedQuantity + base, line.orderedQuantity),
+      batchNo: pick.batchNo, expiryDate: pick.expiryDate,
+    });
+  }
+  if (lines.length !== chosen.size) throw fail("order_lines_invalid"); // a line id that is not of this order
+  const orderInvoiceDiscount = whole(order["discount"]) - progress.reduce((sum, l) => sum + l.discount, 0);
+  const invoiceDiscount = invoiceDiscountShare(progress, delivering, orderInvoiceDiscount);
   return createPurchaseDraft(store, scope, {
     supplierId: text(order["supplier_id"]), invoiceNo: input.invoiceNo, businessDate: input.businessDate, invoiceDiscount, lines, orderId: id,
   }, options);

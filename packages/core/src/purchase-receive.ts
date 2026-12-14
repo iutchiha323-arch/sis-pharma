@@ -5,7 +5,8 @@
 //  - every line is received IN FULL: one `purchase_receive` movement per line, through `applyStockMovement` of 4.10 (the one door stock goes
 //    through), for the BASE quantity of the line (`unitQuantity x unitFactor`, already kept on the line), into the chosen location;
 //  - the invoice becomes `completed`. After that its lines and amounts can never change (the database refuses it too).
-//  Receiving a part of an invoice is 4.17; purchase orders are 4.16; returns are 4.26.
+//  An invoice of a purchase order may bring in a PART of the order (4.17): the order then becomes `partially_received`, and `received` once every
+//  line has arrived in full. Purchase orders are 4.16; returns are 4.26.
 //
 // Rules kept here (docs/SPEC.md):
 //  - Expired medicine is never brought in as sellable stock by mistake: a line whose batch has expired since the draft was written refuses the
@@ -16,6 +17,7 @@
 //  - A stale copy is refused (`conflict`). The audit event holds numbers only: lines and units, never an invoice number, batch or amount.
 //    What is thrown inside a transaction is wrapped by the storage layer: our own reason is kept, as customers.ts does.
 import { expiryOf } from "./batches.ts";
+import { orderProgress } from "./purchase-order-receiving.ts";
 import { applyStockMovement, StockError, todayText } from "./stock.ts";
 
 type Row = Record<string, string | number | null>;
@@ -49,7 +51,7 @@ export const RECEIVE_REFERENCE_TYPE = "purchase";
 export type PurchaseReceiveErrorCode =
   | "purchase_invalid" | "location_invalid" | "purchase_not_found" | "not_draft" | "no_lines" | "product_not_found" | "product_inactive"
   | "batch_not_found" | "batch_mismatch" | "batch_inactive" | "batch_expired" | "location_not_found" | "location_inactive" | "quantity_invalid"
-  | "conflict" | "forbidden" | "failed" | "order_not_open" | "order_mismatch";
+  | "conflict" | "forbidden" | "failed" | "order_not_open" | "order_mismatch" | "order_over_received";
 
 export class PurchaseReceiveError extends Error {
   readonly code: PurchaseReceiveErrorCode;
@@ -138,17 +140,23 @@ export async function receivePurchase(
           if (place["status"] !== "active") throw fail("location_inactive");
         }
 
-        // 4.16.4: an invoice of an order must bring in exactly what was ordered (a part of it is 4.17).
+        // 4.17: an invoice of an order may bring in a PART of what was ordered, never more than is still waiting (the invoices already
+        // received count). A product that is not in the order is refused (`order_mismatch`).
         const orderId = purchase["order_id"] ? text(purchase["order_id"]) : null;
+        let orderDone = false;
         if (orderId !== null) {
-          if ((await tx.get("purchase_orders", orderId))?.["status"] !== "approved") throw fail("order_not_open");
-          const ordered = await tx.list("purchase_order_items", { where: { purchase_order_id: orderId }, limit: PAGE });
-          const sum = (rows: readonly Row[]) => {
-            const units = new Map<string, number>();
-            for (const r of rows) units.set(text(r["product_id"]), (units.get(text(r["product_id"])) ?? 0) + whole(r["quantity"]));
-            return JSON.stringify([...units].sort(([a], [b]) => a.localeCompare(b)));
-          };
-          if (sum(ordered) !== sum(lines)) throw fail("order_mismatch");
+          const state = (await tx.get("purchase_orders", orderId))?.["status"];
+          if (state !== "approved" && state !== "partially_received") throw fail("order_not_open");
+          const waiting = new Map<string, number>(); // base units still to come, per product
+          for (const l of await orderProgress(tx, orderId)) waiting.set(l.productId, (waiting.get(l.productId) ?? 0) + l.remainingQuantity);
+          const arriving = new Map<string, number>();
+          for (const l of lines) arriving.set(text(l["product_id"]), (arriving.get(text(l["product_id"])) ?? 0) + whole(l["quantity"]));
+          for (const [productId, units] of arriving) {
+            const left = waiting.get(productId);
+            if (left === undefined) throw fail("order_mismatch");
+            if (units > left) throw fail("order_over_received");
+          }
+          orderDone = [...waiting].every(([productId, left]) => (arriving.get(productId) ?? 0) === left);
         }
 
         // pass 2: the invoice first (a stale copy stops here), then one movement per line
@@ -163,8 +171,9 @@ export async function receivePurchase(
           received.push({ itemId: text(line["id"]), productId: text(line["product_id"]), batchId: text(line["batch_id"]), movementId: moved.movementId, quantity, quantityAfter: moved.quantityAfter });
         }
         if (orderId !== null) {
-          await tx.update("purchase_orders", orderId, { status: "received" });
-          await tx.audit({ action: "purchase_order.receive", entityType: "purchase_order", entityId: orderId, metadata: { purchase: purchaseId } });
+          const next = orderDone ? "received" : "partially_received";
+          await tx.update("purchase_orders", orderId, { status: next });
+          await tx.audit({ action: "purchase_order.receive", entityType: "purchase_order", entityId: orderId, metadata: { purchase: purchaseId, status: next } });
         }
         const units = received.reduce((sum, l) => sum + l.quantity, 0);
         await tx.audit({ action: "purchase.receive", entityType: "purchase", entityId: purchaseId, metadata: { lines: String(received.length), units: String(units) } });

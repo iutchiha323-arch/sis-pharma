@@ -60,13 +60,17 @@ test("the draft inherits the order, and receiving it marks the order received", 
   await assert.rejects(createPurchaseDraftFromOrder(s.store, s.owner, s.orderId, s.input, day), failsWith("order_not_open"));
 });
 
-test("a quantity that differs from the order is not received, and nothing changes", async () => {
+test("an invoice with LESS than the order is a partial receipt (4.17); more than the order is refused and nothing changes", async () => {
   const s = await approved();
   const p = await createPurchaseDraftFromOrder(s.store, s.owner, s.orderId, s.input, day);
-  await updatePurchaseDraft(s.store, s.owner, p.purchaseId, { lines: [{ productId: s.productId, unitQuantity: 3, unitPrice: 500, batchNo: "B1", expiryDate: "2028-01-31" }] }, day);
-  await assert.rejects(receivePurchase(s.store, s.owner, p.purchaseId, {}, day), failsWith("order_mismatch"));
+  await updatePurchaseDraft(s.store, s.owner, p.purchaseId, { lines: [{ productId: s.productId, unitQuantity: 5, unitPrice: 500, batchNo: "B1", expiryDate: "2028-01-31" }] }, day);
+  await assert.rejects(receivePurchase(s.store, s.owner, p.purchaseId, {}, day), failsWith("order_over_received"));
   assert.equal(await s.status(), "approved");
   assert.equal(s.n("inventory_movements"), 0);
+  await updatePurchaseDraft(s.store, s.owner, p.purchaseId, { lines: [{ productId: s.productId, unitQuantity: 3, unitPrice: 500, batchNo: "B1", expiryDate: "2028-01-31" }] }, day);
+  await receivePurchase(s.store, s.owner, p.purchaseId, {}, day);
+  assert.equal(await s.status(), "partially_received");
+  assert.equal(s.n("inventory_movements"), 1);
 });
 
 test("a missing batch or a draft order writes no invoice", async () => {
