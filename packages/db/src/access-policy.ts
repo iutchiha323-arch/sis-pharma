@@ -88,7 +88,11 @@ export const ACCESS_POLICY: ReadonlyMap<string, TablePolicy> = new Map<string, T
   ["suppliers", { read: ["suppliers.view", "purchases.view"], write: ["suppliers.manage", "purchases.create", "purchases.receive", "purchases.return", "finance.manage"] }],
   ["customers", { read: ["customers.view"], write: ["customers.manage", "sales.create", "sales.return", "finance.manage"] }],
   // Cash and sales
-  ["cash_registers", { read: ["shifts.open", "shifts.close", "cash.movements", "finance.view"], write: ["settings.manage"] }],
+  // A cashier has no `settings.manage`, so `shifts.open` may INSERT the default register at the first shift (4.18.2); only settings change or remove one.
+  ["cash_registers", {
+    read: ["shifts.open", "shifts.close", "cash.movements", "finance.view"],
+    write: { insert: ["settings.manage", "shifts.open"], update: ["settings.manage"], remove: ["settings.manage"] },
+  }],
   ["shifts", {
     read: ["shifts.open", "shifts.close", "finance.view", "sales.view_all"],
     own: { all: ["finance.view", "sales.view_all"], sql: own.userLinks },
