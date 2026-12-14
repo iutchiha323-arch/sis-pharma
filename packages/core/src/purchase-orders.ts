@@ -256,6 +256,52 @@ async function get(kind: Kind, store: PurchaseStore, scope: Scope, docId: string
   })())));
 }
 
+// ---- 4.16.5.3: one document with the names a screen needs.
+// The supplier name needs `purchases.view` (the same read that opens the document). Product and unit names need `products.view`:
+// without it they are `null` (the screen shows them as hidden, never as an empty or invented name).
+export interface PurchaseDocViewLine {
+  readonly row: Row;
+  readonly productName: string | null;
+  readonly baseUnit: string | null;
+  /** `null` for the base unit, and when the names are hidden. */
+  readonly unitName: string | null;
+}
+export interface PurchaseDocView {
+  readonly header: Row;
+  readonly supplierName: string | null;
+  readonly namesHidden: boolean;
+  readonly lines: readonly PurchaseDocViewLine[];
+}
+
+async function view(kind: Kind, store: PurchaseStore, scope: Scope, docId: string): Promise<PurchaseDocView> {
+  const s = SPEC[kind];
+  return run((keep) => store.read(scope, (r) => keep((async () => {
+    const head = await r.get(s.table, id(docId, "not_found"));
+    if (!head) throw fail("not_found");
+    const items = await all(r, s.items, { [s.parent]: docId });
+    const supplierId = head["supplier_id"];
+    const supplier = typeof supplierId === "string" && supplierId !== "" ? await r.get("suppliers", supplierId) : undefined;
+    const namesHidden = !r.can("products.view");
+    const lines: PurchaseDocViewLine[] = [];
+    for (const row of items) {
+      if (namesHidden) { lines.push({ row, productName: null, baseUnit: null, unitName: null }); continue; }
+      const product = await r.get("products", String(row["product_id"]));
+      const unitId = row["product_unit_id"];
+      const unit = typeof unitId === "string" && unitId !== "" ? await r.get("product_units", unitId) : undefined;
+      lines.push({
+        row,
+        productName: product === undefined ? "" : String(product["name"]),
+        baseUnit: product === undefined ? "" : String(product["base_unit"]),
+        unitName: unit === undefined ? null : String(unit["name"]),
+      });
+    }
+    return { header: head, supplierName: supplier === undefined ? null : String(supplier["name"]), namesHidden, lines };
+  })())));
+}
+
+export const getPurchaseRequestView = (store: PurchaseStore, scope: Scope, docId: string) => view("request", store, scope, docId);
+export const getPurchaseOrderView = (store: PurchaseStore, scope: Scope, docId: string) => view("order", store, scope, docId);
+
 export const createPurchaseRequest = (store: PurchaseStore, scope: Scope, input: PurchaseDocInput, o: { today?: string } = {}) => create("request", store, scope, input, o.today);
 export const updatePurchaseRequest = (store: PurchaseStore, scope: Scope, docId: string, c: PurchaseDocChanges, o: { today?: string } = {}) => update("request", store, scope, docId, c, o.today);
 export const listPurchaseRequests = (store: PurchaseStore, scope: Scope, o?: { status?: string; limit?: number; offset?: number }) => list("request", store, scope, o);

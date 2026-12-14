@@ -1,5 +1,5 @@
 // Task 4.16.5.2. The list of purchase requests and purchase orders: two tabs, a status filter, a search by number and "show more".
-// READ ONLY: nothing here writes. Opening a document is 4.16.5.3, the form is 4.16.5.4. The core and the storage layer check `purchases.view` again.
+// READ ONLY: nothing here writes. A tap on a row opens its details (PurchaseDocDetails, 4.16.5.3); the form is 4.16.5.4. The core and the storage layer check `purchases.view` again.
 // The search looks at the rows already loaded (the core has no text search); the status filter is done by the core.
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { View } from "react-native";
@@ -10,6 +10,7 @@ import { NoticeCard } from "./auth/Notice";
 import { Button } from "./components/Button";
 import { Card, CardText } from "./components/Card";
 import { DataList } from "./components/DataList";
+import { PurchaseDocDetails } from "./PurchaseDocDetails";
 import { TextField } from "./components/TextField";
 import { useLanguage } from "./language";
 import { getCurrentSession } from "./session";
@@ -43,6 +44,7 @@ export function PurchaseDocsSection({ storage }: { readonly storage: Storage }) 
   const [status, setStatus] = useState("all");
   const [query, setQuery] = useState("");
   const [limit, setLimit] = useState(STEP);
+  const [open, setOpen] = useState<{ readonly kind: PurchaseDocKind; readonly id: string } | null>(null);
   const retry = useCallback(() => setAttempt((n) => n + 1), []);
 
   useEffect(() => {
@@ -90,6 +92,7 @@ export function PurchaseDocsSection({ storage }: { readonly storage: Storage }) 
   }, [rows, query]);
 
   if (state.name === "hidden") return null;
+  if (open !== null) return <PurchaseDocDetails storage={storage} kind={open.kind} id={open.id} onBack={() => { setOpen(null); retry(); }} />;
 
   const totalColumn: ColumnDef<DocRow> = { id: "total", header: words.total, kind: "number", value: (r) => r.total };
   const columns: readonly ColumnDef<DocRow>[] = [
@@ -131,7 +134,7 @@ export function PurchaseDocsSection({ storage }: { readonly storage: Storage }) 
         ))}
       </View>
       {shown !== null && shown.length === 0 ? <CardText role="bodySmall">{empty ? words.empty : words.noMatch}</CardText> : null}
-      {shown !== null && shown.length > 0 ? <DataList embedded columns={columns} rows={shown} keyOf={(r) => r.id} /> : null}
+      {shown !== null && shown.length > 0 ? <DataList embedded columns={columns} rows={shown} keyOf={(r) => r.id} onPressRow={(r) => setOpen({ kind, id: r.id })} /> : null}
       {state.name === "ready" && state.more ? <Button label={words.more} variant="secondary" onPress={() => setLimit((n) => n + STEP)} fullWidth /> : null}
     </Card>
   );
