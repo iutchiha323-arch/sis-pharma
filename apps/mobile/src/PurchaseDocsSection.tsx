@@ -11,6 +11,7 @@ import { Button } from "./components/Button";
 import { Card, CardText } from "./components/Card";
 import { DataList } from "./components/DataList";
 import { PurchaseDocDetails } from "./PurchaseDocDetails";
+import { PurchaseConvertForm } from "./PurchaseConvertForm";
 import { PurchaseDocForm } from "./PurchaseDocForm";
 import { TextField } from "./components/TextField";
 import { useLanguage } from "./language";
@@ -46,9 +47,11 @@ export function PurchaseDocsSection({ storage }: { readonly storage: Storage }) 
   const [status, setStatus] = useState("all");
   const [query, setQuery] = useState("");
   const [limit, setLimit] = useState(STEP);
-  const [open, setOpen] = useState<{ readonly kind: PurchaseDocKind; readonly id: string; readonly notice?: "saved" | "unchanged" } | null>(null);
+  const [open, setOpen] = useState<{ readonly kind: PurchaseDocKind; readonly id: string; readonly notice?: "saved" | "unchanged" | "converted" } | null>(null);
   /** The form (task 4.16.5.4): id null is a new document. */
   const [editing, setEditing] = useState<{ readonly kind: PurchaseDocKind; readonly id: string | null } | null>(null);
+  /** The conversion of an approved request into an order (task 4.16.5.5): the id of the request. */
+  const [converting, setConverting] = useState<string | null>(null);
   const retry = useCallback(() => setAttempt((n) => n + 1), []);
 
   useEffect(() => {
@@ -96,6 +99,13 @@ export function PurchaseDocsSection({ storage }: { readonly storage: Storage }) 
   }, [rows, query]);
 
   if (state.name === "hidden") return null;
+  if (converting !== null) {
+    return (
+      <PurchaseConvertForm storage={storage} requestId={converting}
+        onConverted={(orderId) => { setConverting(null); setKind("order"); setStatus("all"); setQuery(""); setLimit(STEP); setOpen({ kind: "order", id: orderId, notice: "converted" }); retry(); }}
+        onCancel={() => { const id = converting; setConverting(null); setOpen({ kind: "request", id }); }} />
+    );
+  }
   if (editing !== null) {
     return (
       <PurchaseDocForm storage={storage} kind={editing.kind} editId={editing.id}
@@ -106,7 +116,8 @@ export function PurchaseDocsSection({ storage }: { readonly storage: Storage }) 
   if (open !== null) {
     return (
       <PurchaseDocDetails storage={storage} kind={open.kind} id={open.id} onBack={() => { setOpen(null); retry(); }}
-        onEdit={() => { setEditing({ kind: open.kind, id: open.id }); setOpen(null); }} initialNotice={open.notice} />
+        onEdit={() => { setEditing({ kind: open.kind, id: open.id }); setOpen(null); }}
+        onConvert={() => { setConverting(open.id); setOpen(null); }} initialNotice={open.notice} />
     );
   }
 
