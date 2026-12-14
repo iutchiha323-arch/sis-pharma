@@ -43,3 +43,4 @@ export * from "./purchase-orders.ts";
 export * from "./purchase-doc-form.ts";
 export * from "./purchase-convert.ts";
 export * from "./cash-drawer.ts";
+export * from "./shift-close-dialog.ts";
