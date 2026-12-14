@@ -13,6 +13,9 @@ export interface ShiftCloseDialogProps {
   /** Opening + movements of the shift, worked out by the core. */
   readonly expected: number;
   readonly onCancel: () => void;
+  /** Fixed words of `shiftCloseErrorMessage`; never an exception text. */
+  readonly closeError?: string | null;
+  readonly onClearError: () => void;
   /** Closes the shift with the counted amount. Returns true only when it was closed. */
   readonly onConfirm: (counted: number) => Promise<boolean>;
 }
@@ -26,7 +29,7 @@ export function ShiftCloseDialog(props: ShiftCloseDialogProps) {
   return props.visible ? <OpenDialog {...props} /> : null;
 }
 
-function OpenDialog({ expected, onCancel, onConfirm }: ShiftCloseDialogProps) {
+function OpenDialog({ expected, onCancel, onConfirm, closeError, onClearError }: ShiftCloseDialogProps) {
   const words = shiftCloseDialogWords(useLanguage().language);
   const [counted, setCounted] = useState("");
   const [phase, setPhase] = useState<SubmitPhase>("idle");
@@ -49,10 +52,11 @@ function OpenDialog({ expected, onCancel, onConfirm }: ShiftCloseDialogProps) {
         <>
           <CardText role="label">{`${words.expected}: ${LTR}${formatCashAmount(state.expected)}`}</CardText>
           {/* kind "text" on purpose: a number field would drop "." and "-" silently and turn 1.5 into 15 */}
-          <TextField label={words.counted} value={counted} onChangeText={setCounted} keyboardType="number-pad" contentLanguage="en" disabled={phase !== "idle"}
+          <TextField label={words.counted} value={counted} onChangeText={(value) => { setCounted(value); onClearError(); }} keyboardType="number-pad" contentLanguage="en" disabled={phase !== "idle"}
             hint={words.countedHint} error={state.status === "invalid" ? words.countedErrors[state.error] : undefined} maxLength={30} />
           <CardText role="label">{`${words.difference}: ${state.status === "ready" ? `${LTR}${formatCloseDifference(state.difference)}` : "—"}`}</CardText>
           {state.status === "ready" ? <NoticeCard notice={{ status: STATUS[state.kind], text: `${words.kinds[state.kind]}: ${words.kindHints[state.kind]}` }} /> : null}
+          {closeError !== undefined && closeError !== null ? <NoticeCard notice={{ status: "danger", text: closeError }} /> : null}
         </>
       )}
     </Dialog>

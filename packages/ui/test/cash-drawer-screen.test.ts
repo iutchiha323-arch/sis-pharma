@@ -21,9 +21,10 @@ test("every word the screen uses exists in the words, in both languages", () => 
 test("the screen asks for its permissions and goes through the core for every read and write", () => {
   assert.match(code, /has\("shifts\.open"\)/);
   assert.match(code, /has\("cash\.movements"\)/);
-  assert.match(code, /if \(!canOpen && !canMove\) return show\(\{ name: "hidden" \}\);/);
+  assert.match(code, /has\("shifts\.close"\)/);
+  assert.match(code, /if \(!canOpen && !canMove && !canClose\) return show\(\{ name: "hidden" \}\);/);
   assert.match(code, /if \(load\.name === "hidden"\) return null;/);
-  for (const fn of ["getCurrentShift", "getCashDrawer", "listCashMovements", "listCashRegisters", "openShift", "recordCashMovement"]) assert.match(code, new RegExp(`\\b${fn}\\(`), fn);
+  for (const fn of ["getCurrentShift", "getCashDrawer", "listCashMovements", "listCashRegisters", "openShift", "recordCashMovement", "closeShiftWithMessage"]) assert.match(code, new RegExp(`\\b${fn}\\(`), fn);
   assert.doesNotMatch(code, /\.insert\(|\.update\(|\.transaction\(|\.remove\(|\.delete\(/);
 });
 

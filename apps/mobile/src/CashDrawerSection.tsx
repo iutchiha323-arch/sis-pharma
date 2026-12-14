@@ -1,21 +1,23 @@
 // Task 4.18.4. The cash drawer screen: open a shift, see the drawer balance, deposit, withdraw, and read the movements of the open shift.
 // Every rule and every permission is decided by @sis/core (openShift, recordCashMovement, getCurrentShift, getCashDrawer, listCashMovements) and
 // checked again there inside the transaction; this screen only asks, shows states and fixed words. Nothing typed is shown in an error or logged.
-// - Hidden for a person with neither `shifts.open` nor `cash.movements` (no section rather than a section that cannot work).
-// - A cashier has `shifts.open` but not `cash.movements`: she can open her shift and sees it, but not the balance (known gap, see 4.19).
+// - Hidden for a person with none of `shifts.open`, `shifts.close`, `cash.movements` (no section rather than a section that cannot work).
+// - A cashier has `shifts.open` and `shifts.close` but not `cash.movements`: she sees her own balance and closes her shift (4.19).
 // - Each deposit/withdrawal form makes ONE request id when it opens (a UUID). A retry after a failure reuses it, so the core can refuse a repeat.
 import { useCallback, useEffect, useState } from "react";
 import { View } from "react-native";
 import {
-  CASH_MOVEMENTS_PAGE_MAX, getCashDrawer, getCurrentShift, listCashMovements, listCashRegisters, openShift, recordCashMovement,
+  CASH_MOVEMENTS_PAGE_MAX, closeShiftWithMessage, getCashDrawer, getCurrentShift, listCashMovements, listCashRegisters, openShift, recordCashMovement,
   type CashDrawer, type CashMovementRecord, type CashRegisterInfo, type CurrentShift,
 } from "@sis/core";
 import type { Storage } from "@sis/db";
 import {
   balanceAfterMovement, cashDrawerWords, cashErrorField, cashErrorMessage, cashFigures, cashTypeLabel, errorCodeOf, formatCashAmount, layout,
-  movementTimeText, parseMoneyText, type CashDrawerWords, type CashErrorField, type ColumnDef,
+  movementTimeText, parseMoneyText, shiftCloseDialogWords, shiftCloseErrorMessage, shiftCloseSummaryWords, type CashDrawerWords, type CashErrorField, type ColumnDef,
 } from "@sis/ui";
 import { NoticeCard } from "./auth/Notice";
+import { ShiftCloseDialog } from "./ShiftCloseDialog";
+import { ShiftCloseSummary, type ClosedShiftSummary } from "./ShiftCloseSummary";
 import { Button } from "./components/Button";
 import { Card, CardText } from "./components/Card";
 import { DataList } from "./components/DataList";
@@ -31,6 +33,7 @@ const REASON_MAX = 200;
 interface Ready {
   readonly canOpen: boolean;
   readonly canMove: boolean;
+  readonly canClose: boolean;
   readonly shift: CurrentShift | null;
   readonly drawer: CashDrawer | null;
   readonly items: readonly CashMovementRecord[];
@@ -49,6 +52,11 @@ export function CashDrawerSection({ storage }: { readonly storage: Storage }) {
   const [attempt, setAttempt] = useState(0);
   const [limit, setLimit] = useState(STEP);
   const [form, setForm] = useState<Form>(null);
+  const [closeDialogVisible, setCloseDialogVisible] = useState(false);
+  const [closeError, setCloseError] = useState<string | null>(null);
+  const [closedSummary, setClosedSummary] = useState<ClosedShiftSummary | null>(null);
+  const { notify } = useNotify();
+  const closeWords = shiftCloseDialogWords(language);
   const refresh = useCallback(() => setAttempt((n) => n + 1), []);
 
   // one read of everything the screen shows (an older, slower answer must not replace a newer one)
@@ -64,21 +72,24 @@ export function CashDrawerSection({ storage }: { readonly storage: Storage }) {
         const granted = await storage.permissionsOf(pharmacyId, userId);
         const canOpen = granted.has("shifts.open");
         const canMove = granted.has("cash.movements");
-        if (!canOpen && !canMove) return show({ name: "hidden" });
+        const canClose = granted.has("shifts.close");
+        const canReadOwnDrawer = canMove || canClose;
+        if (!canOpen && !canMove && !canClose) return show({ name: "hidden" });
         if (active) setLoad((previous) => (previous.name === "hidden" ? { name: "loading" } : previous));
 
         const shift = await getCurrentShift(storage, scope);
         if (shift === null) {
+          if (active) { setCloseDialogVisible(false); setCloseError(null); }
           let registers: readonly CashRegisterInfo[] = [];
           if (canOpen) {
             try { registers = await listCashRegisters(storage, scope); } catch { registers = []; } // the default register is used when the list is not available
           }
-          return show({ name: "ready", data: { canOpen, canMove, shift: null, drawer: null, items: [], movementsFailed: false, registers } });
+          return show({ name: "ready", data: { canOpen, canMove, canClose, shift: null, drawer: null, items: [], movementsFailed: false, registers } });
         }
         let drawer: CashDrawer | null = null;
         let items: readonly CashMovementRecord[] = [];
         let movementsFailed = false;
-        if (canMove) {
+        if (canReadOwnDrawer) {
           drawer = await getCashDrawer(storage, scope);
           if (drawer !== null) {
             try {
@@ -88,7 +99,7 @@ export function CashDrawerSection({ storage }: { readonly storage: Storage }) {
             }
           }
         }
-        show({ name: "ready", data: { canOpen, canMove, shift, drawer, items, movementsFailed, registers: [] } });
+        show({ name: "ready", data: { canOpen, canMove, canClose, shift, drawer, items, movementsFailed, registers: [] } });
       } catch {
         show({ name: "failed" }); // fixed words only
       }
@@ -109,6 +120,41 @@ export function CashDrawerSection({ storage }: { readonly storage: Storage }) {
 
   const data = load.name === "ready" ? load.data : null;
   const figures = data !== null && data.drawer !== null ? cashFigures(data.drawer.summary) : null;
+
+  async function confirmClose(countedAmount: number): Promise<boolean> {
+    if (data === null || data.shift === null) return false;
+    const { id: shiftId, registerName, openedAt } = data.shift;
+    setCloseError(null);
+    try {
+      const check = await getCurrentSession(storage);
+      if (!check.ok) {
+        setCloseError(shiftCloseErrorMessage("forbidden", language));
+        return false;
+      }
+      const scope = { pharmacyId: check.session.pharmacyId, userId: check.session.userId };
+      const outcome = await closeShiftWithMessage(storage, scope, { shiftId, countedAmount }, (code) => shiftCloseErrorMessage(code, language));
+      if (!outcome.ok) {
+        // the shift on screen is no longer the truth: close the dialog, say why, and read again
+        if (outcome.code === "shift_already_closed" || outcome.code === "no_open_shift" || outcome.code === "shift_not_found") {
+          setCloseDialogVisible(false);
+          notify({ status: "info", text: outcome.message });
+          refresh();
+          return false;
+        }
+        setCloseError(outcome.message);
+        return false;
+      }
+      setClosedSummary({ result: outcome.result, registerName, openedAt });
+      setCloseDialogVisible(false);
+      notify({ status: "success", text: shiftCloseSummaryWords(language).success });
+      refresh();
+      return true;
+    } catch {
+      setCloseError(shiftCloseErrorMessage("failed", language)); // reading the session failed
+      return false;
+    }
+  }
+
   const columns: readonly ColumnDef<CashMovementRecord>[] = [
     { id: "time", header: words.colTime, kind: "code", value: (m) => movementTimeText(m.createdAt) },
     { id: "type", header: words.colType, kind: "text", value: (m) => cashTypeLabel(m.type, language), primary: true },
@@ -120,6 +166,7 @@ export function CashDrawerSection({ storage }: { readonly storage: Storage }) {
     <Card>
       <CardText role="label">{words.title}</CardText>
       <CardText role="bodySmall">{words.note}</CardText>
+      {closedSummary !== null ? <ShiftCloseSummary summary={closedSummary} /> : null}
 
       {load.name === "loading" ? <CardText role="bodySmall">{words.loading}</CardText> : null}
       {load.name === "failed" ? (
@@ -131,7 +178,7 @@ export function CashDrawerSection({ storage }: { readonly storage: Storage }) {
 
       {data !== null && data.shift === null ? (
         data.canOpen
-          ? <OpenShiftForm storage={storage} registers={data.registers} onOpened={changed} />
+          ? <OpenShiftForm storage={storage} registers={data.registers} onOpened={() => { setClosedSummary(null); changed(); }} />
           : <NoticeCard notice={{ status: "warning", text: words.noPermission }} />
       ) : null}
 
@@ -151,7 +198,16 @@ export function CashDrawerSection({ storage }: { readonly storage: Storage }) {
             </>
           ) : <NoticeCard notice={{ status: "info", text: words.noBalanceAccess }} />}
           <Button label={words.refresh} onPress={refresh} variant="ghost" fullWidth />
+          {data.canClose && data.drawer !== null ? (
+            <Button label={closeWords.confirm} onPress={() => { setCloseError(null); setCloseDialogVisible(true); }} variant="secondary" fullWidth />
+          ) : null}
+          {data.canClose && data.drawer === null ? <NoticeCard notice={{ status: "warning", text: closeWords.unavailable }} /> : null}
         </View>
+      ) : null}
+
+      {data !== null && data.shift !== null && data.drawer !== null && data.canClose ? (
+        <ShiftCloseDialog visible={closeDialogVisible} expected={data.drawer.summary.balance} onCancel={() => { setCloseDialogVisible(false); setCloseError(null); }}
+          onConfirm={confirmClose} closeError={closeError} onClearError={() => setCloseError(null)} />
       ) : null}
 
       {data !== null && data.canMove && figures !== null ? (

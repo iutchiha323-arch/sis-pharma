@@ -24,7 +24,7 @@ test("no storage, no core, no Arabic and no color written by hand", () => {
 
 test("the figures come from the shared logic and follow the typing", () => {
   assert.match(code, /shiftCloseDialogState\(expected, counted\)/);
-  assert.match(code, /onChangeText=\{setCounted\}/);
+  assert.match(code, /onChangeText=\{\(value\) => \{ setCounted\(value\); onClearError\(\); \}\}/);
   assert.match(code, /formatCloseDifference\(state\.difference\)/);
 });
 
