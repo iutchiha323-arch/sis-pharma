@@ -25,6 +25,8 @@ export interface DialogProps {
   readonly closeLabel?: string | undefined;
   /** The action is running: nothing can close the dialog and nothing can be pressed twice. */
   readonly busy?: boolean;
+  /** The main action is not possible yet (for example a field is empty or wrong). */
+  readonly confirmDisabled?: boolean;
   readonly onConfirm?: () => void;
   readonly onCancel: () => void;
   /** Extra content under the message, for example a field. */
@@ -37,7 +39,7 @@ const styles = StyleSheet.create({
   root: { flex: 1, alignItems: "center", justifyContent: "center", padding: DIALOG_METRICS.margin },
 });
 
-export function Dialog({ visible, kind, title, message, status, confirmLabel, cancelLabel, closeLabel, busy = false, onConfirm, onCancel, children }: DialogProps) {
+export function Dialog({ visible, kind, title, message, status, confirmLabel, cancelLabel, closeLabel, busy = false, confirmDisabled = false, onConfirm, onCancel, children }: DialogProps) {
   const { feedback: FEEDBACK_TEXT, dialogLabel: dialogActionLabel, withStatusWord } = useWords();
   const { colors, mode } = useTheme();
   const { height } = useWindowDimensions();
@@ -77,7 +79,7 @@ export function Dialog({ visible, kind, title, message, status, confirmLabel, ca
                 key={a.role}
                 label={labels[i] ?? FEEDBACK_TEXT.close}
                 variant={a.variant}
-                disabled={a.disabled}
+                disabled={a.disabled || (a.role === "confirm" && confirmDisabled)}
                 loading={a.loading}
                 fullWidth
                 onPress={() => {

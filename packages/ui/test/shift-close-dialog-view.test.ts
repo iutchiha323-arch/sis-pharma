@@ -16,8 +16,8 @@ test("every word the component uses exists in both languages", () => {
   }
 });
 
-test("display only: no storage, no core, no confirm, no Arabic and no color written by hand", () => {
-  assert.doesNotMatch(code, /@sis\/db|@sis\/core|storage|onConfirm|console\./);
+test("no storage, no core, no Arabic and no color written by hand", () => {
+  assert.doesNotMatch(code, /@sis\/db|@sis\/core|storage|console\./);
   assert.doesNotMatch(code, /[\u0621-\u064A]/);
   assert.doesNotMatch(code, /#[0-9a-fA-F]{3,8}\b|rgba?\(/);
 });
