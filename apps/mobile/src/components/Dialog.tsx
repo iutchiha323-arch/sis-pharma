@@ -3,12 +3,14 @@
 // - Closing by the back button or by a tap on the dimmed area follows dialogPlan: never while the work runs, and a tap outside never decides a danger dialog.
 // - It is the system Modal: a screen reader stays inside it. Colors come from the palette (scrim, surface, text); no native Alert is used, because it ignores the mode, RTL and these rules.
 // - `onCancel` is also the "close" of an information dialog.
-// This version holds words only. A dialog with fields inside needs the keyboard frame of 3.8 and is made when the first screen asks for it.
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+// `children` (4.19.4) may hold fields: they scroll with the message and the whole card stays above the keyboard.
+import type { ReactNode } from "react";
+import { KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { DEFAULT_LANGUAGE, DIALOG_METRICS, dialogColors, dialogPlan, elevationFor, textStyles, writingDirectionFor, type DialogKind, type StatusKind } from "@sis/ui";
 import { useTheme } from "../theme";
 import { useWords } from "../language";
 import { Button } from "./Button";
+import { NoFieldReveal } from "./FormScroll";
 
 export interface DialogProps {
   readonly visible: boolean;
@@ -25,14 +27,17 @@ export interface DialogProps {
   readonly busy?: boolean;
   readonly onConfirm?: () => void;
   readonly onCancel: () => void;
+  /** Extra content under the message, for example a field. */
+  readonly children?: ReactNode;
 }
 
 const direction = writingDirectionFor(DEFAULT_LANGUAGE);
 const styles = StyleSheet.create({
+  fill: { flex: 1 },
   root: { flex: 1, alignItems: "center", justifyContent: "center", padding: DIALOG_METRICS.margin },
 });
 
-export function Dialog({ visible, kind, title, message, status, confirmLabel, cancelLabel, closeLabel, busy = false, onConfirm, onCancel }: DialogProps) {
+export function Dialog({ visible, kind, title, message, status, confirmLabel, cancelLabel, closeLabel, busy = false, onConfirm, onCancel, children }: DialogProps) {
   const { feedback: FEEDBACK_TEXT, dialogLabel: dialogActionLabel, withStatusWord } = useWords();
   const { colors, mode } = useTheme();
   const { height } = useWindowDimensions();
@@ -45,6 +50,7 @@ export function Dialog({ visible, kind, title, message, status, confirmLabel, ca
 
   return (
     <Modal visible={visible} transparent animationType="fade" statusBarTranslucent onRequestClose={() => { if (plan.dismissOnBack) onCancel(); }}>
+      <KeyboardAvoidingView behavior="padding" style={styles.fill}>
       <View style={[styles.root, { backgroundColor: look.scrim }]}>
         <Pressable
           accessible={false}
@@ -54,15 +60,16 @@ export function Dialog({ visible, kind, title, message, status, confirmLabel, ca
         />
         <View
           style={{
-            width: "100%", maxWidth: DIALOG_METRICS.maxWidth, maxHeight: height * DIALOG_METRICS.maxHeightRatio, padding: DIALOG_METRICS.padding, gap: DIALOG_METRICS.gap,
+            width: "100%", maxWidth: DIALOG_METRICS.maxWidth, maxHeight: height * DIALOG_METRICS.maxHeightRatio, padding: DIALOG_METRICS.padding, gap: DIALOG_METRICS.gap, flexShrink: 1,
             backgroundColor: look.background, borderColor: look.border, borderWidth: DIALOG_METRICS.borderWidth, borderRadius: DIALOG_METRICS.borderRadius, ...shadow,
           }}
         >
           <Text accessibilityRole="header" style={{ ...textStyles.title, color: look.title, writingDirection: direction }}>
             {status === undefined ? title : withStatusWord(status, title)}
           </Text>
-          <ScrollView style={{ flexShrink: 1 }}>
+          <ScrollView style={{ flexShrink: 1 }} contentContainerStyle={{ gap: DIALOG_METRICS.gap }} keyboardShouldPersistTaps="handled">
             <Text style={{ ...textStyles.body, color: look.message, writingDirection: direction }}>{message}</Text>
+            {children === undefined ? null : <NoFieldReveal>{children}</NoFieldReveal>}
           </ScrollView>
           <View style={{ gap: DIALOG_METRICS.actionsGap }}>
             {plan.actions.map((a, i) => (
@@ -83,6 +90,7 @@ export function Dialog({ visible, kind, title, message, status, confirmLabel, ca
           </View>
         </View>
       </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }

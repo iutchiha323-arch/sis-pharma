@@ -27,6 +27,11 @@ export function useFieldReveal(): FieldReveal | null {
   return useContext(RevealContext);
 }
 
+/** For fields in a layer above the screen (a dialog): they must not scroll the screen behind it. */
+export function NoFieldReveal({ children }: { readonly children: ReactNode }) {
+  return <RevealContext.Provider value={null}>{children}</RevealContext.Provider>;
+}
+
 export interface FormScrollProps {
   /** Style of the frame (it must fill the screen: flex 1 and the canvas color). */
   readonly style?: StyleProp<ViewStyle>;

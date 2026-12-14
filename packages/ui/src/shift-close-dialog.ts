@@ -67,6 +67,9 @@ export function formatCloseDifference(difference: number): string {
 }
 
 const AR = {
+  title: "إقفال الوردية",
+  note: "أدخل المبلغ المعدود وراجع الفرق.",
+  close: "إغلاق",
   counted: "المبلغ المعدود",
   countedHint: "عُدّ النقد الموجود في الصندوق الآن واكتب المجموع. اكتب 0 إن كان الصندوق فارغاً.",
   expected: "المبلغ المتوقع",
@@ -87,6 +90,9 @@ const AR = {
 };
 
 const EN: typeof AR = {
+  title: "Close shift",
+  note: "Enter the counted amount and check the difference.",
+  close: "Close",
   counted: "Counted amount",
   countedHint: "Count the cash in the drawer now and write the total. Write 0 if the drawer is empty.",
   expected: "Expected amount",
