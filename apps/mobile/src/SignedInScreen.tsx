@@ -8,6 +8,7 @@ import { DEFAULT_LANGUAGE, layout, space, textStyles, writingDirectionFor, type 
 import type { Storage } from "@sis/db";
 import { Button } from "./components/Button";
 import { Card, CardText } from "./components/Card";
+import { CashDrawerSection } from "./CashDrawerSection";
 import { CategoriesSection } from "./CategoriesSection";
 import { SuppliersSection } from "./SuppliersSection";
 import { CustomersSection } from "./CustomersSection";
@@ -79,7 +80,10 @@ export function SignedInScreen({ storage, displayName, onSignedOut }: SignedInSc
     <FormScroll key={section} style={styles.page} contentStyle={styles.content}>
       <Text style={styles.title}>SIS PHARMA</Text>
       {section === "home" ? (
+      <>
       <DashboardScreen displayName={displayName} />
+      <CashDrawerSection storage={storage} />
+      </>
       ) : null}
       {section === "settings" ? (
       <>
