@@ -44,4 +44,5 @@ export * from "./purchase-doc-form.ts";
 export * from "./purchase-convert.ts";
 export * from "./cash-drawer.ts";
 export * from "./shift-close-dialog.ts";
+export * from "./shift-close-errors.ts";
 export * from "./submit-guard.ts";
