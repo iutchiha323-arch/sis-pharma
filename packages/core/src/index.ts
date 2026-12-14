@@ -32,3 +32,4 @@ export * from "./purchase-order-receiving.ts";
 export * from "./cash-shift.ts";
 export * from "./shift-open.ts";
 export * from "./cash-movement.ts";
+export * from "./shift-close.ts";
