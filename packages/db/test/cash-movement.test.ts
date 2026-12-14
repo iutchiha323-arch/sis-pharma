@@ -175,7 +175,7 @@ test("a movement can never be changed or deleted (append only)", async () => {
   assert.throws(() => db.exec("DELETE FROM cash_movements"), /append_only/);
 });
 
-test("getCashDrawer: none without a shift, totals and balance with one, refused for a cashier", async () => {
+test("getCashDrawer: none without a shift, totals and balance with one, a cashier reads her own (4.19.2)", async () => {
   const { store, owner, manager, shift, raw, userWith, register } = await withShift();
   assert.equal(await getCashDrawer(store, owner), null);
   await recordCashMovement(store, manager, input({ kind: "deposit", amount: 500 }));
@@ -189,7 +189,10 @@ test("getCashDrawer: none without a shift, totals and balance with one, refused 
   assert.deepEqual(drawer?.summary.totals, { sale: 1_000, refund: 0, purchase: 0, expense: 0, deposit: 500, withdrawal: -200, correction: 0 });
   const cashier = await userWith("cashier", "cash1");
   await openShift(store, cashier, { cashRegisterId: await register("Register 2"), openingAmount: 5 });
-  assert.equal(await codeOf(() => getCashDrawer(store, cashier)), "forbidden");
+  const own = await getCashDrawer(store, cashier); // 4.19.2 settled the gap: she reads the movements of her OWN shift
+  assert.equal(own?.openingAmount, 5);
+  assert.equal(own?.summary.balance, 5);
+  assert.equal(own?.summary.movementCount, 0);
 });
 
 test("listCashMovements: newest first, paged, own shift by default, another shift by id, filter refused when bad", async () => {

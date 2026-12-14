@@ -66,14 +66,15 @@ test("an order arrives in three deliveries: partially_received, partially_receiv
   assert.equal(p.complete, false);
   assert.equal(p.receivedQuantity, 4);
   assert.equal(p.orderedQuantity, 16);
-  assert.deepEqual(p.lines.map((l) => [l.productId === s.a ? "A" : "B", l.receivedQuantity, l.remainingQuantity]), [["A", 4, 6], ["B", 0, 6]]);
+  // the lines are created in the same millisecond, so their order is not fixed: compare them by product, not by position
+  assert.deepEqual(p.lines.map((l) => [l.productId === s.a ? "A" : "B", l.receivedQuantity, l.remainingQuantity]).sort(), [["A", 4, 6], ["B", 0, 6]]);
 
   // a second draft may be opened once the first was received; with no count it takes everything still waiting for the chosen line
   const second = await createPurchaseDraftFromOrder(s.store, s.owner, s.orderId, { invoiceNo: "I-2", batches: [s.pick(s.a, "A2", 3), s.pick(s.b, "B1")] }, day);
   await receivePurchase(s.store, s.owner, second.purchaseId, {}, day);
   assert.equal(await s.status(), "partially_received");
   p = await s.progress();
-  assert.deepEqual(p.lines.map((l) => l.remainingQuantity), [3, 0]);
+  assert.deepEqual(p.lines.map((l) => [l.productId === s.a ? "A" : "B", l.remainingQuantity]).sort(), [["A", 3], ["B", 0]]);
 
   const third = await createPurchaseDraftFromOrder(s.store, s.owner, s.orderId, { invoiceNo: "I-3", batches: [s.pick(s.a, "A3")] }, day);
   await receivePurchase(s.store, s.owner, third.purchaseId, {}, day);

@@ -44,6 +44,7 @@ const own = {
   byReturn:
     `"sale_return_id" IN (SELECT r."id" FROM "sale_returns" r JOIN "sales" s ON s."pharmacy_id" = r."pharmacy_id" AND s."id" = r."sale_id" ` +
     `WHERE r."pharmacy_id" = ? AND s."seller_id" = ?)`,
+  byShift: `"shift_id" IN (SELECT "id" FROM "shifts" WHERE "pharmacy_id" = ? AND "user_id" = ?)`,
   user: `("pharmacy_id" = ? AND "id" = ?)`,
   userLinks: `("pharmacy_id" = ? AND "user_id" = ?)`,
 } as const;
@@ -98,7 +99,13 @@ export const ACCESS_POLICY: ReadonlyMap<string, TablePolicy> = new Map<string, T
     own: { all: ["finance.view", "sales.view_all"], sql: own.userLinks },
     write: ["shifts.open", "shifts.close"],
   }],
-  ["cash_movements", { read: ["cash.movements", "finance.view"], write: ["cash.movements", "shifts.open", "shifts.close", "sales.create", "sales.return"] }],
+  // 4.19.2: a person who can close a shift reads the movements of HER OWN shifts only (to see the expected cash at the close). `cash.movements`
+  // and `finance.view` still read every shift. Writing is unchanged: a cashier still cannot record a deposit or a withdrawal (core checks it).
+  ["cash_movements", {
+    read: ["cash.movements", "finance.view", "shifts.close"],
+    own: { all: ["cash.movements", "finance.view"], sql: own.byShift },
+    write: ["cash.movements", "shifts.open", "shifts.close", "sales.create", "sales.return"],
+  }],
   ["sales", {
     read: ["sales.view", "sales.view_all"], own: { all: ["sales.view_all"], sql: own.sales },
     write: ["sales.create", "sales.void"],
