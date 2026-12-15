@@ -1,7 +1,7 @@
 // Task 4.22.3. The POS screen (شاشة نقطة البيع): search a product by name or code, scan or type a barcode, choose the pack, and see the cart with its totals.
 // Task 4.22.4 adds the SAVE button: it calls `createSale` of @sis/core with the lines of the cart ONLY (no price, discount or tax: the core reads the price and decides the rest),
 // keeps the cart and says why when the core refuses (every error code has fixed words in pos-save.ts), and after a success shows the figures the CORE decided and clears the cart.
-// One save at a time: a second press while one runs does nothing. Payments and the receipt are 4.23 and stage 5.
+// One save at a time: a second press while one runs does nothing. Task 4.23.4.2 submits the customer and payment lines with the cart in one core operation; the core decides the payment result.
 // Every rule is decided in @sis/ui (pos-cart.ts: the cart, pos-search.ts: finding and scanning, pos-screen.ts: access, totals and words) and tested there;
 // every read goes through the core (searchProducts, findProductByBarcode, getProductPackaging), which checks the permission again.
 // - Needs `sales.create` to sell and `products.view` to search. Without `sales.create` the screen says so in words; it is never an empty box.
@@ -11,18 +11,19 @@
 // - The cart lives in memory of this screen only. An older, slower answer never replaces a newer one. A press cannot run twice. Nothing typed is shown in an error or logged.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { View } from "react-native";
-import { createSale, findProductByBarcode, getProductPackaging, searchProducts, type ProductPage, type SaleResult } from "@sis/core";
+import { createSale, findProductByBarcode, getProductPackaging, listCustomers, searchProducts, type Customer, type ProductPage, type SaleResult } from "@sis/core";
 import type { Storage } from "@sis/db";
 import {
-  EMPTY_POS_CART, POS_SEARCH_DELAY_MS, cartToSaleInput, posCartReady, posSaveFailureMessage, posSavedRows, posSaveWords, POS_SEARCH_LIMIT, addToPosCart, errorCodeOf, layout, posAccess, posAutoPick, posCartMessage, posCartWords, posLineView,
+  EMPTY_POS_CART, POS_SEARCH_DELAY_MS, POS_PAYMENT_LINES_MAX, cartToSaleInput, posCartReady, posSaveFailureMessage, posSavedRows, posSaveWords, POS_SEARCH_LIMIT, addToPosCart, errorCodeOf, layout, posAccess, posAutoPick, posCartMessage, posCartWords, posLineView,
   posMoreResultsText, posPackChoices, posQuantityFromText, posReadFailure, posScanMessage, posScanOutcome, posScreenWords, posSearchRows, posSearchWords,
-  posTotalsView, readPosInput, removePosLine, setPosLineQuantity,
-  type Notice, type PosAccess, type PosCart, type PosCartLine, type PosCartResult, type PosPackChoice, type PosPick, type PosSearchRow,
+  posTotalsView, readPosInput, removePosLine, setPosLineQuantity, posPaymentInputFromDrafts, posPaymentErrorField, posPaymentErrorMessage, posPaymentSummary,
+  type Notice, type PosAccess, type PosCart, type PosCartLine, type PosCartResult, type PosPackChoice, type PosPick, type PosSearchRow, type PosPaymentDraftLine,
 } from "@sis/ui";
 import { NoticeCard } from "./auth/Notice";
 import { Button } from "./components/Button";
 import { Card, CardText } from "./components/Card";
 import { TextField } from "./components/TextField";
+import { PosPaymentDialog } from "./PosPaymentDialog";
 import { useLanguage } from "./language";
 import { getCurrentSession } from "./session";
 
@@ -31,6 +32,7 @@ type Found =
   | { readonly name: "idle" | "searching" | "failed" | "forbidden" }
   | { readonly name: "ready"; readonly page: ProductPage };
 interface Choices { readonly productName: string; readonly items: readonly PosPackChoice[] }
+type CustomerState = { readonly name: "idle" | "loading" | "failed" } | { readonly name: "ready"; readonly items: readonly Customer[] };
 
 export function PosScreen({ storage }: { readonly storage: Storage }) {
   const { language } = useLanguage();
@@ -49,6 +51,13 @@ export function PosScreen({ storage }: { readonly storage: Storage }) {
   const [confirmingClear, setConfirmingClear] = useState(false);
   const [saved, setSaved] = useState<SaleResult | null>(null);
   const [saveProblem, setSaveProblem] = useState<Notice | null>(null);
+  const [paymentVisible, setPaymentVisible] = useState(false);
+  const [paymentDrafts, setPaymentDrafts] = useState<PosPaymentDraftLine[]>([{ method: "cash", amountText: "" }]);
+  const [paymentProblem, setPaymentProblem] = useState<Notice | null>(null);
+  const [invalidPaymentLine, setInvalidPaymentLine] = useState<number | undefined>(undefined);
+  const [customerQuery, setCustomerQuery] = useState("");
+  const [customerState, setCustomerState] = useState<CustomerState>({ name: "idle" });
+  const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
   const cartRef = useRef<PosCart>(EMPTY_POS_CART); // the newest cart, for answers that arrive after the person changed it
   const busyRef = useRef(false);
 
@@ -95,6 +104,27 @@ export function PosScreen({ storage }: { readonly storage: Storage }) {
     }, POS_SEARCH_DELAY_MS);
     return () => { active = false; clearTimeout(timer); };
   }, [storage, text, attempt, canSearch]);
+
+  // Customer lookup is a permission-checked read through the core. A failed lookup does not block a fully paid sale.
+  useEffect(() => {
+    if (!paymentVisible) return;
+    let active = true;
+    setCustomerState({ name: "loading" });
+    const timer = setTimeout(() => {
+      void (async () => {
+        try {
+          const check = await getCurrentSession(storage);
+          if (!check.ok) throw new Error("session unavailable");
+          const scope = { pharmacyId: check.session.pharmacyId, userId: check.session.userId };
+          const page = await listCustomers(storage, scope, { query: customerQuery, status: "active", limit: 20 });
+          if (active) setCustomerState({ name: "ready", items: page.items });
+        } catch {
+          if (active) setCustomerState({ name: "failed" });
+        }
+      })();
+    }, 250);
+    return () => { active = false; clearTimeout(timer); };
+  }, [storage, paymentVisible, customerQuery, attempt]);
 
   const rows = useMemo<readonly PosSearchRow[]>(() => (found.name === "ready" ? posSearchRows(found.page.items, language) : []), [found, language]);
 
@@ -186,28 +216,88 @@ export function PosScreen({ storage }: { readonly storage: Storage }) {
     commit(EMPTY_POS_CART);
     setConfirmingClear(false);
     setSaveProblem(null);
+    setSelectedCustomer(null);
     setMessage(null);
   }
 
-  /** Saves the sale through the core. The cart is kept when the core refuses and cleared only after it said yes. */
-  async function save(): Promise<void> {
+  /** Opens the controlled payment dialog. The core will calculate the final total when the sale is saved. */
+  function openPaymentDialog(): void {
     if (!posCartReady(cartRef.current)) return;
+    const view = posTotalsView(cartRef.current);
+    setPaymentDrafts([{ method: "cash", amountText: view.subtotalText }]);
+    setPaymentProblem(null);
+    setInvalidPaymentLine(undefined);
+    setCustomerQuery("");
+    setPaymentVisible(true);
+  }
+
+  function changePaymentDraft(index: number, patch: Partial<PosPaymentDraftLine>): void {
+    setPaymentDrafts((current) => current.map((line, i) => i === index ? { ...line, ...patch } : line));
+    setPaymentProblem(null);
+    setInvalidPaymentLine(undefined);
+  }
+
+  function addPaymentDraft(): void {
+    setPaymentDrafts((current) => current.length >= POS_PAYMENT_LINES_MAX ? current : [...current, { method: "cash", amountText: "" }]);
+    setPaymentProblem(null);
+    setInvalidPaymentLine(undefined);
+  }
+
+  function removePaymentDraft(index: number): void {
+    setPaymentDrafts((current) => current.filter((_, i) => i !== index));
+    setPaymentProblem(null);
+    setInvalidPaymentLine(undefined);
+  }
+
+  /** Empty payment lines request a full account sale; createSale still requires a valid selected customer. */
+  function useAccountPayment(): void {
+    setPaymentDrafts([]);
+    setPaymentProblem(null);
+    setInvalidPaymentLine(undefined);
+  }
+
+  /** Sends the cart, customer and payment lines in one core operation. The cart stays untouched on every failure. */
+  async function confirmPayment(): Promise<void> {
+    if (!posCartReady(cartRef.current) || busyRef.current) return;
+    const prepared = posPaymentInputFromDrafts(paymentDrafts);
+    if (!prepared.ok) {
+      setPaymentProblem({ status: "danger", text: posPaymentErrorMessage(prepared.code, language) });
+      setInvalidPaymentLine(posPaymentErrorField(prepared.code) === "amount" ? prepared.line : undefined);
+      return;
+    }
     await exclusive(async () => {
       setSaveProblem(null);
       setMessage(null);
       setChoices(null);
       setConfirmingClear(false);
+      setPaymentProblem(null);
+      setInvalidPaymentLine(undefined);
       const sent = cartRef.current;
       try {
         const check = await getCurrentSession(storage);
-        if (!check.ok) return setSaveProblem({ status: "danger", text: words.noSalePermission });
+        if (!check.ok) {
+          setPaymentProblem({ status: "danger", text: words.noSalePermission });
+          return;
+        }
         const scope = { pharmacyId: check.session.pharmacyId, userId: check.session.userId };
-        const result = await createSale(storage, scope, cartToSaleInput(sent));
+        const result = await createSale(storage, scope, {
+          ...cartToSaleInput(sent),
+          customerId: selectedCustomer?.id ?? null,
+          payments: prepared.payments,
+        });
         commit(EMPTY_POS_CART);
         setText("");
         setSaved(result);
+        setPaymentVisible(false);
+        setSelectedCustomer(null);
+        setPaymentDrafts([{ method: "cash", amountText: "" }]);
       } catch (error) {
-        setSaveProblem({ status: "danger", text: posSaveFailureMessage(error, sent, language) }); // fixed words only; the cart stays
+        const code = errorCodeOf(error);
+        const paymentCodes = ["payment_invalid", "payment_required", "underpaid", "change_not_cash"];
+        const failure = paymentCodes.includes(code ?? "")
+          ? posPaymentErrorMessage(code, language)
+          : posSaveFailureMessage(error, sent, language);
+        setPaymentProblem({ status: "danger", text: failure }); // fixed words only; the dialog and cart stay available
       }
     });
   }
@@ -215,6 +305,7 @@ export function PosScreen({ storage }: { readonly storage: Storage }) {
   const totals = posTotalsView(cart);
   const ready = posCartReady(cart);
   const more = found.name === "ready" ? posMoreResultsText(found.page.items.length, found.page.total, language) : "";
+  const paymentSummary = saved === null ? null : posPaymentSummary(saved.payment, language);
 
   return (
     <Card>
@@ -235,6 +326,12 @@ export function PosScreen({ storage }: { readonly storage: Storage }) {
         <View style={{ gap: layout.itemGap }}>
           <NoticeCard notice={{ status: "success", text: saveWords.saved }} />
           {posSavedRows(saved, language).map((row) => <CardText key={row.label} role="label">{`${row.label}: ${row.value}`}</CardText>)}
+          {paymentSummary === null ? null : (
+            <Card variant="muted" elevation="none">
+              <CardText role="label">{paymentSummary.statusLabel}</CardText>
+              {paymentSummary.rows.map((row) => <CardText key={row.key} role="bodySmall">{`${row.label}: ${row.value}`}</CardText>)}
+            </Card>
+          )}
           <Button label={saveWords.newSale} variant="secondary" onPress={() => setSaved(null)} fullWidth />
         </View>
       ) : null}
@@ -290,7 +387,7 @@ export function PosScreen({ storage }: { readonly storage: Storage }) {
               </Card>
               {totals.tooBig ? <NoticeCard notice={{ status: "warning", text: words.totalTooBig }} /> : null}
               <NoticeCard notice={saveProblem} />
-              <Button label={saveWords.save} onPress={() => { void save(); }} loading={busy} disabled={!ready} fullWidth />
+              <Button label={saveWords.save} onPress={openPaymentDialog} loading={busy} disabled={!ready || totals.tooBig} fullWidth />
               {confirmingClear ? (
                 <>
                   <Button label={words.confirmClear} variant="danger" onPress={clearCart} fullWidth />
@@ -303,6 +400,30 @@ export function PosScreen({ storage }: { readonly storage: Storage }) {
           )}
         </View>
       ) : null}
+
+      <PosPaymentDialog
+        visible={paymentVisible}
+        language={language}
+        totalText={totals.subtotalText}
+        drafts={paymentDrafts}
+        busy={busy}
+        error={paymentProblem}
+        invalidAmountLine={invalidPaymentLine}
+        invalidAmountMessage={invalidPaymentLine === undefined ? undefined : paymentProblem?.text}
+        customers={customerState.name === "ready" ? customerState.items : []}
+        customersLoading={customerState.name === "loading"}
+        customersFailed={customerState.name === "failed"}
+        customerQuery={customerQuery}
+        selectedCustomer={selectedCustomer}
+        onCustomerQueryChange={setCustomerQuery}
+        onSelectCustomer={setSelectedCustomer}
+        onAccount={useAccountPayment}
+        onChange={changePaymentDraft}
+        onAdd={addPaymentDraft}
+        onRemove={removePaymentDraft}
+        onConfirm={() => { void confirmPayment(); }}
+        onCancel={() => { if (!busy) { setPaymentVisible(false); setPaymentProblem(null); setInvalidPaymentLine(undefined); } }}
+      />
     </Card>
   );
 }

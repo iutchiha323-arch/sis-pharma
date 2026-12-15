@@ -78,27 +78,28 @@ test("what is sent to the core holds the lines only: no price, no discount, no t
 });
 
 test("the screen saves only through createSale, with the cart as the core wants it, and holds the result", () => {
-  assert.match(code, /\bcreateSale\(storage, scope, cartToSaleInput\(sent\)\)/);
+  assert.match(code, /\bcreateSale\(storage, scope, \{\s*\.\.\.cartToSaleInput\(sent\),\s*customerId: selectedCustomer\?\.id \?\? null,\s*payments: prepared\.payments,\s*\}\)/);
   assert.equal((code.match(/\bcreateSale\(/g) ?? []).length, 1, "one call");
   assert.doesNotMatch(code, /\.insert\(|\.update\(|\.transaction\(|\.remove\(|\.delete\(/);
   assert.match(code, /if \(!posCartReady\(cartRef\.current\)\) return;/);
-  assert.match(code, /disabled=\{!ready\}/);
+  assert.match(code, /disabled=\{!ready \|\| totals\.tooBig\}/);
   assert.match(code, /posSaveFailureMessage\(error, sent, language\)/);
   assert.match(code, /posSavedRows\(saved, language\)/);
   assert.match(code, /session|getCurrentSession/);
 });
 
 test("a press cannot save twice, the cart is kept on a failure and cleared only after the core said yes", () => {
-  const save = code.slice(code.indexOf("async function save()"), code.indexOf("const totals = posTotalsView"));
+  const save = code.slice(code.indexOf("async function confirmPayment()"), code.indexOf("const totals = posTotalsView"));
   assert.ok(save.length > 100);
   assert.match(save, /await exclusive\(/);
   assert.match(code, /if \(busyRef\.current\) return;/);
   const ok = save.indexOf("await createSale(");
   const clear = save.indexOf("commit(EMPTY_POS_CART)");
   const failed = save.indexOf("catch (error)");
-  assert.ok(ok > 0 && clear > ok && failed > clear, "the cart is cleared after createSale returned, and the catch never clears it");
+  assert.ok(ok > 0 && clear > ok && failed > clear, "the cart is cleared only after createSale returns successfully");
   assert.doesNotMatch(save.slice(failed), /commit\(EMPTY_POS_CART\)/);
   assert.match(save, /setSaved\(result\)/);
+  assert.match(save, /posPaymentInputFromDrafts\(paymentDrafts\)/);
 });
 
 test("the screen shows what the person must see, and it holds no Arabic, colors, logs or error text of its own", () => {

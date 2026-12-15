@@ -98,6 +98,10 @@ const AR = {
   statusPartial: "مدفوع جزئياً",
   statusOnAccount: "على الحساب",
   accountHint: "يمكن ترك كامل المبلغ أو جزء منه على حساب العميل المختار.",
+  customer: "العميل (اختياري)",
+  noCustomer: "لم يتم اختيار عميل.",
+  clearCustomer: "إلغاء اختيار العميل",
+  accountSale: "حفظ على حساب العميل",
   confirm: "تأكيد الدفع وحفظ البيع",
   cancel: "إلغاء",
   errors: {
@@ -143,6 +147,10 @@ const EN = {
   statusPartial: "Partially paid",
   statusOnAccount: "On account",
   accountHint: "Some or all of the total can remain on the selected customer's account.",
+  customer: "Customer (optional)",
+  noCustomer: "No customer selected.",
+  clearCustomer: "Clear customer selection",
+  accountSale: "Save to customer account",
   confirm: "Confirm payment and save sale",
   cancel: "Cancel",
   errors: {

@@ -34,7 +34,7 @@ test("the screen file holds no price field, no discount or tax of its own, and d
   const code = noComments(read("apps/mobile/src/PosScreen.tsx"));
   assert.equal((code.match(/<TextField\b/g) ?? []).length, 2, "the search field and the quantity field only");
   assert.doesNotMatch(code, /\b(?:invoiceDiscount|taxRateBasisPoints|unitPrice:\s*cart|\.unitPrice\s*\*)/);
-  assert.match(code, /createSale\(storage, scope, cartToSaleInput\(sent\)\)/);
+  assert.match(code, /createSale\(storage, scope, \{[\s\S]*?customerId: selectedCustomer\?\.id \?\? null,[\s\S]*?payments: prepared\.payments/);
 });
 
 test("the four tables of words: the same keys in Arabic and English (also inside `errors`), no empty text, and no Arabic letter in English", () => {

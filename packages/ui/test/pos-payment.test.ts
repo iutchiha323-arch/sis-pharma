@@ -166,5 +166,10 @@ test("this module stays pure and does not draw or change the POS screen", () => 
   assert.doesNotMatch(file, /\.transaction\(|\.insert\(|\.update\(|\.delete\(/);
   assert.match(file, /from "\.\/cash-drawer\.ts"/);
   const screen = source("../../../apps/mobile/src/PosScreen.tsx");
-  assert.doesNotMatch(screen, /posPaymentInputFromDrafts|posPaymentWords|posPaymentSummary/, "4.23.3 does not build the 4.23.4 dialog");
+  assert.match(screen, /posPaymentInputFromDrafts\(paymentDrafts\)/);
+  assert.match(screen, /posPaymentSummary\(saved\.payment, language\)/);
+  assert.match(screen, /listCustomers\(storage/);
+  assert.match(screen, /customerId: selectedCustomer\?\.id \?\? null/);
+  assert.match(screen, /payments: prepared\.payments/);
+  assert.match(screen, /function useAccountPayment\(\)/);
 });
