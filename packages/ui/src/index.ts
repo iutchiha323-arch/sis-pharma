@@ -48,3 +48,4 @@ export * from "./shift-close-errors.ts";
 export * from "./shift-close-summary.ts";
 export * from "./submit-guard.ts";
 export * from "./pos-cart.ts";
+export * from "./pos-search.ts";
