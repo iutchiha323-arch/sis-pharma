@@ -15,11 +15,18 @@
 //  - The business date is today (no back-dating). The seller is the person. The invoice number is generated (`S-YYYYMMDD-XXXXXX`) unless one is given;
 //    a generated number that is already taken is retried with a new one (up to 5 times), a given one that is taken is `invoice_taken`.
 //  - Every movement carries `reference_type = sale` and the sale id, so a balance can always be explained by its documents.
-//  - Nothing is paid or recorded in the cash here: payments, split payment and change are 4.23. Printing is stage 5.
-//  - The audit event holds numbers only: lines, movements, units. Never an invoice number, a batch number, a product, a customer or an amount.
+//  - PAYMENT (4.23.2): when the request holds `payments` (even an empty list), `planSalePayment` (4.23.1) checks them against the total INSIDE this transaction, before
+//    anything is written (`payment_invalid`, `payment_required`, `underpaid`, `change_not_cash`; these errors never carry a `line`, which is a cart line). After the sale is
+//    completed, one `payments` row (direction in, posted) is written per method with what STAYED with the pharmacy (the change is already taken out of cash), tied to the
+//    sale, the shift and the customer; the cash row also writes ONE `cash_movements` row (type sale, + the cash that stayed, `payment_id` set) on the same shift, so the
+//    drawer explains itself. A sale with a customer may leave a remainder (on account): nothing is written for the remainder. A request WITHOUT `payments` keeps the
+//    old behaviour (no payment rows, `payment` is null in the result): the screen of 4.23.4 will always send them.
+//  - Printing is stage 5.
+//  - The audit event holds numbers only: lines, movements, units (and the number of payment rows when payments were sent). Never an invoice number, a batch number, a product, a customer, a method or an amount.
 //  - What is thrown inside a transaction is wrapped by the storage layer: our own reason is kept, as purchases.ts does.
 import { allocateFefo, InsufficientStockError } from "./fefo.ts";
 import { SALE_DISCOUNT_PERMISSION, SaleTotalsError, computeSaleTotals, saleHasDiscount, type SaleDiscount, type SaleLineFigures, type SaleTotals } from "./sale-totals.ts";
+import { SALE_CHANGE_METHOD, SalePaymentError, planSalePayment, type SalePaymentErrorCode, type SalePaymentInput, type SalePaymentPlan } from "./sale-payment.ts";
 import { applyStockMovement, StockError, todayText } from "./stock.ts";
 
 type Row = Record<string, string | number | null>;
@@ -55,7 +62,8 @@ const INVOICE_RETRIES = 5;
 export type SaleErrorCode =
   | "lines_invalid" | "line_invalid" | "quantity_invalid" | "discount_invalid" | "tax_invalid" | "amount_too_large" | "price_not_set"
   | "product_not_found" | "product_inactive" | "unit_not_found" | "unit_inactive" | "customer_not_found" | "customer_inactive"
-  | "no_open_shift" | "invoice_invalid" | "invoice_taken" | "insufficient_stock" | "batch_expired" | "conflict" | "forbidden" | "failed";
+  | "no_open_shift" | "invoice_invalid" | "invoice_taken" | "insufficient_stock" | "batch_expired"
+  | "payment_invalid" | "payment_required" | "underpaid" | "change_not_cash" | "conflict" | "forbidden" | "failed";
 
 export class SaleError extends Error {
   readonly code: SaleErrorCode;
@@ -69,6 +77,11 @@ export class SaleError extends Error {
   }
 }
 const fail = (code: SaleErrorCode, line?: number): SaleError => new SaleError(code, line);
+
+/** The three that name the situation keep their name; every structural problem of the payment list is `payment_invalid`. */
+function paymentErrorCode(code: SalePaymentErrorCode): SaleErrorCode {
+  return code === "payment_required" || code === "underpaid" || code === "change_not_cash" ? code : "payment_invalid";
+}
 
 const text = (value: string | number | null | undefined): string => String(value);
 const whole = (value: string | number | null | undefined): number => Number(value);
@@ -93,6 +106,8 @@ export interface NewSale {
   customerId?: string | null | undefined;
   /** Left out: a number is generated. */
   invoiceNo?: string | undefined;
+  /** How the sale is paid (4.23.2): a method and an amount per line, as `planSalePayment` reads them. Left out: no payment is recorded (old behaviour). */
+  payments?: readonly SalePaymentInput[] | undefined;
 }
 export interface SaleOptions {
   /** YYYY-MM-DD, for tests. Left out: the device date. */
@@ -111,6 +126,8 @@ export interface SaleResult {
   lines: SavedSaleLine[];
   /** Base units taken out of stock, over all lines. */
   units: number;
+  /** The payment as decided by `planSalePayment` (change, what remains, status); null when the request had no `payments`. */
+  payment: SalePaymentPlan | null;
 }
 
 /** `S-YYYYMMDD-` and six random letters/digits. */
@@ -213,6 +230,8 @@ async function saveOnce(store: SaleStore, scope: Scope, input: NewSale, invoiceN
         });
         const totals = computeSaleTotals(figures, input.invoiceDiscount);
         if (saleHasDiscount(totals)) tx.require(SALE_DISCOUNT_PERMISSION);
+        // the payment is judged BEFORE anything is written; a customer is what allows a remainder (a sale on account)
+        const payment: SalePaymentPlan | null = input.payments === undefined ? null : planSalePayment({ total: totals.total, payments: input.payments, hasCustomer: customerId !== null });
 
         // 2. FEFO over the stock rows, in memory first: nothing is written if any line is short
         const stock = new Map<string, StockRow[]>();
@@ -261,10 +280,19 @@ async function saveOnce(store: SaleStore, scope: Scope, input: NewSale, invoiceN
           saved.push({ saleItemId: itemId, productId: line.productId, quantity: line.quantity, batches: [...perBatch].map(([batchId, quantity]) => ({ batchId, quantity })) });
         }
         await tx.update("sales", saleId, { status: "completed" });
-        await tx.audit({ action: "sale.create", entityType: "sale", entityId: saleId, metadata: { lines: String(resolved.length), movements: String(movements), units: String(units) } });
-        return { saleId, invoiceNo, businessDate: today, shiftId, totals, lines: saved, units };
+        let paymentRows = 0;
+        for (const line of payment?.lines ?? []) {
+          const paymentId = await tx.insert("payments", { direction: "in", method: line.method, amount: line.amount, sale_id: saleId, customer_id: customerId, shift_id: shiftId, status: "posted" });
+          paymentRows += 1;
+          if (line.method === SALE_CHANGE_METHOD) await tx.insert("cash_movements", { shift_id: shiftId, payment_id: paymentId, type: "sale", amount: line.amount });
+        }
+        const counts: Record<string, string> = { lines: String(resolved.length), movements: String(movements), units: String(units) };
+        if (payment !== null) counts["payments"] = String(paymentRows);
+        await tx.audit({ action: "sale.create", entityType: "sale", entityId: saleId, metadata: counts });
+        return { saleId, invoiceNo, businessDate: today, shiftId, totals, lines: saved, units, payment };
       } catch (error) {
         if (error instanceof SaleError) reason = error;
+        else if (error instanceof SalePaymentError) reason = fail(paymentErrorCode(error.code)); // no line: the position of a payment is not a cart line
         else if (error instanceof SaleTotalsError) reason = fail(error.code === "price_invalid" ? "price_not_set" : error.code);
         else if (error instanceof StockError) reason = fail(error.code === "insufficient_stock" ? "insufficient_stock" : error.code === "batch_expired" ? "batch_expired" : error.code === "conflict" ? "conflict" : error.code === "forbidden" ? "forbidden" : "failed");
         throw error;

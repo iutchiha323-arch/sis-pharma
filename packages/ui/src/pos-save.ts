@@ -16,7 +16,8 @@ import type { AppLanguage } from "./rtl.ts";
 export const POS_SALE_ERROR_CODES = [
   "lines_invalid", "line_invalid", "quantity_invalid", "discount_invalid", "tax_invalid", "amount_too_large", "price_not_set",
   "product_not_found", "product_inactive", "unit_not_found", "unit_inactive", "customer_not_found", "customer_inactive",
-  "no_open_shift", "invoice_invalid", "invoice_taken", "insufficient_stock", "batch_expired", "conflict", "forbidden", "failed",
+  "no_open_shift", "invoice_invalid", "invoice_taken", "insufficient_stock", "batch_expired",
+  "payment_invalid", "payment_required", "underpaid", "change_not_cash", "conflict", "forbidden", "failed",
 ] as const;
 
 export type PosSaleErrorCode = (typeof POS_SALE_ERROR_CODES)[number];
@@ -49,6 +50,10 @@ const AR = {
     invoice_taken: "رقم الفاتورة مستخدم. أعد المحاولة.",
     insufficient_stock: "الكمية المتاحة غير كافية لأحد البنود. خفّض الكمية أو احذف البند.",
     batch_expired: "لا يمكن بيع دفعة منتهية الصلاحية.",
+    payment_invalid: "بيانات الدفع غير صالحة. راجع المبالغ وطرق الدفع.",
+    payment_required: "لم يُدفع أي مبلغ. أدخل الدفع أو اختر عميلاً للبيع الآجل.",
+    underpaid: "المبلغ المدفوع أقل من الإجمالي. أكمل الدفع أو اختر عميلاً للبيع الآجل.",
+    change_not_cash: "الزيادة عن الإجمالي لا تُرد إلا من النقد. صحّح المبلغ.",
     conflict: "تغيّرت البيانات أثناء الحفظ. لم يُحفظ شيء. أعد المحاولة.",
     forbidden: "ليس لديك صلاحية حفظ هذا البيع.",
     failed: "تعذّر حفظ البيع. لم يُحفظ شيء. حاول مرة أخرى.",
@@ -83,6 +88,10 @@ const EN: typeof AR = {
     invoice_taken: "The invoice number is already used. Try again.",
     insufficient_stock: "The available stock is not enough for one line. Reduce the quantity or remove the line.",
     batch_expired: "An expired batch cannot be sold.",
+    payment_invalid: "The payment details are not valid. Check the amounts and methods.",
+    payment_required: "Nothing was paid. Enter the payment, or choose a customer to sell on account.",
+    underpaid: "The amount paid is less than the total. Complete the payment, or choose a customer to sell on account.",
+    change_not_cash: "Only cash can give change for an overpayment. Correct the amount.",
     conflict: "The data changed while saving. Nothing was saved. Try again.",
     forbidden: "You do not have permission to save this sale.",
     failed: "The sale could not be saved. Nothing was saved. Try again.",
