@@ -38,3 +38,5 @@ export * from "./cash-movement.ts";
 export * from "./shift-close.ts";
 export * from "./shift-close-store.ts";
 export * from "./shift-close-action.ts";
+
+export * from "./sales-history.ts";
