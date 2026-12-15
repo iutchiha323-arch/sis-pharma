@@ -54,3 +54,4 @@ export * from "./pos-save.ts";
 export * from "./pos-payment.ts";
 
 export * from "./sales-history.ts";
+export * from "./sales-history-screen.ts";

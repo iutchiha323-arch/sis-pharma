@@ -464,3 +464,8 @@ Known limits of 2.8.3.1, by design: removal from the END of the chain is not det
 - `no_records` is explicitly shown as “no linked payment records”, not “on account”: the current stored data cannot distinguish a full on-account sale from a legacy sale saved without payment input. The UI shows the `paidAmount` and `remainingAmount` exactly as supplied by the core read model; it does not calculate debt or settlement.
 - Tests: `packages/ui/test/sales-history.test.ts` checks Arabic/English key parity and non-empty words, status and payment labels, summary/payment display rows, hidden optional labels, the `no_records` distinction, purity, and alignment with the core read-model code literals.
 - Not done here: no React Native screen, navigation, search controls, storage call or action is added (4.24.4); final cross-platform checks remain 4.24.5. No schema, permission, core business logic or `docs/SPEC.md` change is part of this task.
+
+### 4.24.4.1 — sales-history UI access helpers (PURE UI SUPPORT)
+- Adds `packages/ui/src/sales-history-screen.ts` with a UI-level permission gate for `sales.view` / `sales.view_all` and fixed bilingual error mapping. The core/storage layer remains authoritative for actual data access and row visibility.
+- Adds focused unit tests for the permission gate and safe error fallback. Unknown error text is never shown to the user.
+- This foundation part does not add a mobile screen, sales workspace, navigation entry, database/schema change, sale mutation, or change to `docs/SPEC.md`.
