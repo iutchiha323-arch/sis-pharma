@@ -28,6 +28,7 @@ export * from "./stock-count.ts";
 export * from "./purchases.ts";
 export * from "./sale-totals.ts";
 export * from "./sale-save.ts";
+export * from "./sale-payment.ts";
 export * from "./purchase-receive.ts";
 export * from "./purchase-orders.ts";
 export * from "./purchase-order-receiving.ts";
