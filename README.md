@@ -20,3 +20,6 @@ The sale-return service is covered by real SQLite integration tests. Android, We
 
 ## Sales history and invoice detail check (task 4.24.5)
 The read-only history/detail route has automated source and real-storage checks. Android, Web and Windows interaction still requires a person to run and record the checklist: `docs/SALES-HISTORY-CHECKLIST.md`.
+
+## Supplier purchase returns check (task 4.26)
+The supplier-return service is covered by core and real-SQLite tests. Android, tablet, Web and Windows interaction still requires a person to run and record the checklist: `docs/PURCHASE-RETURNS-CHECKLIST.md`.
