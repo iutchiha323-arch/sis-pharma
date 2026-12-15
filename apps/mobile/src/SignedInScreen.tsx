@@ -83,7 +83,7 @@ export function SignedInScreen({ storage, displayName, onSignedOut }: SignedInSc
       <Text style={styles.title}>SIS PHARMA</Text>
       {section === "home" ? (
       <>
-      <DashboardScreen displayName={displayName} />
+      <DashboardScreen displayName={displayName} storage={storage} />
       <CashDrawerSection storage={storage} />
       </>
       ) : null}

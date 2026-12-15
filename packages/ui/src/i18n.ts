@@ -21,6 +21,9 @@ const AR = {
   "dashboard.alerts": alerts.title,
   "dashboard.salesChart": chart.title,
   "dashboard.unavailable": DASHBOARD_TEXT.unavailable,
+  "dashboard.loading": DASHBOARD_TEXT.loading,
+  "dashboard.failed": DASHBOARD_TEXT.failed,
+  "dashboard.retry": DASHBOARD_TEXT.retry,
   "dashboard.panel": DASHBOARD_TEXT.panel,
 };
 
@@ -33,14 +36,17 @@ const EN: Readonly<Record<MessageKey, string>> = {
   "nav.drugs": "Drug catalog",
   "nav.previews": "Previews",
   "nav.settings": "Settings",
-  "dashboard.salesToday": "Today's sales",
-  "dashboard.purchasesToday": "Today's purchases",
+  "dashboard.salesToday": "Today's net sales",
+  "dashboard.purchasesToday": "Today's net purchases",
   "dashboard.lowStock": "Low stock",
   "dashboard.expiring": "Expiring soon",
   "dashboard.alerts": "Alerts",
   "dashboard.salesChart": "Sales, last 7 days",
-  "dashboard.unavailable": "Not available yet",
-  "dashboard.panel": "No data is shown here yet. It appears once operations are added.",
+  "dashboard.unavailable": "Not available with this account's permissions",
+  "dashboard.loading": "Loading dashboard figures…",
+  "dashboard.failed": "Dashboard figures could not be loaded.",
+  "dashboard.retry": "Try again",
+  "dashboard.panel": "Charts and alerts are scheduled for task 4.28.",
 };
 
 export const MESSAGES: Readonly<Record<AppLanguage, Readonly<Record<MessageKey, string>>>> = Object.freeze({ ar: Object.freeze(AR), en: Object.freeze(EN) });

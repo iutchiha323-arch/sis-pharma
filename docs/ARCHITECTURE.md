@@ -514,3 +514,13 @@ Known limits of 2.8.3.1, by design: removal from the END of the chain is not det
 - Mobile entry point: Products / Purchasing / Supplier purchase returns (`PurchaseReturnsSection.tsx`). The UI checks the current permission for visibility; the core and storage layer enforce it again.
 - Automated verification: `packages/core/test/purchase-return.test.ts`, `packages/db/test/purchase-return.test.ts` (real `node:sqlite`) and `packages/ui/test/purchase-return-form.test.ts`.
 - Device/browser checks are recorded separately in `docs/PURCHASE-RETURNS-CHECKLIST.md`; platform status remains NOT RUN until manually completed.
+
+### 4.27 — أرقام لوحة التحكم الحقيقية (قراءة فقط)
+
+- مصدر الأرقام خدمة `getDashboardNumbers` في `packages/core/src/dashboard.ts`، وتُقرأ المؤشرات في عملية `storage.read` واحدة ضمن نطاق الصيدلية والمستخدم الحالي. لا تنفذ الخدمة أي كتابة أو تعديل.
+- صافي مبيعات اليوم = مجموع فواتير البيع المكتملة بتاريخ العمل المحلي اليوم ناقص مجموع مرتجعات البيع المكتملة المسجلة بتاريخ اليوم. `sales.view` يرى مبيعات صاحبه فقط وفق سياسة الصفوف، و`sales.view_all` يرى جميع البائعين.
+- صافي مشتريات اليوم = مجموع فواتير الشراء المكتملة بتاريخ العمل المحلي اليوم ناقص مرتجعات الشراء المكتملة بتاريخ اليوم. لا يعني الرقم تسوية نقدية أو رصيد مورد؛ تسويات الذمم والمال تبقى في المرحلة 5.
+- نقص المخزون = عدد المنتجات النشطة التي يساوي مجموع أرصدتها في كل الدفعات والمواقع حدها الأدنى `min_stock` أو يقل عنه، بما في ذلك الرصيد الصفري. يتطلب المؤشر معًا `products.view` و`inventory.view`.
+- الدفعات القريبة من الانتهاء = عدد الدفعات النشطة التي لها رصيد موجب وتاريخ انتهائها من اليوم إلى 90 يومًا قادمة، شاملًا الحدين. يتطلب `inventory.view`.
+- المؤشر الذي لا تسمح صلاحيات المستخدم بقراءته يرجع `null` ويظهر «غير متاح»؛ أما الصفر فهو نتيجة حقيقية بعد قراءة البيانات. مبالغ البيع والشراء أعداد صحيحة بوحدة العملة الأصغر، كما تحفظها طبقة العمليات.
+- فشل القراءة لا يتحول إلى صفر: تعرض الشاشة حالة فشل وزر إعادة المحاولة. تبقى بطاقتا الرسم البياني والتنبيهات دون بيانات في هذه المهمة، وهما من نطاق 4.28.
