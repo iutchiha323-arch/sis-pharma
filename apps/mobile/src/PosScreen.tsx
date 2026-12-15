@@ -1,5 +1,7 @@
 // Task 4.22.3. The POS screen (شاشة نقطة البيع): search a product by name or code, scan or type a barcode, choose the pack, and see the cart with its totals.
-// It SAVES NOTHING: the save button and the errors of `createSale` are task 4.22.4.
+// Task 4.22.4 adds the SAVE button: it calls `createSale` of @sis/core with the lines of the cart ONLY (no price, discount or tax: the core reads the price and decides the rest),
+// keeps the cart and says why when the core refuses (every error code has fixed words in pos-save.ts), and after a success shows the figures the CORE decided and clears the cart.
+// One save at a time: a second press while one runs does nothing. Payments and the receipt are 4.23 and stage 5.
 // Every rule is decided in @sis/ui (pos-cart.ts: the cart, pos-search.ts: finding and scanning, pos-screen.ts: access, totals and words) and tested there;
 // every read goes through the core (searchProducts, findProductByBarcode, getProductPackaging), which checks the permission again.
 // - Needs `sales.create` to sell and `products.view` to search. Without `sales.create` the screen says so in words; it is never an empty box.
@@ -9,10 +11,10 @@
 // - The cart lives in memory of this screen only. An older, slower answer never replaces a newer one. A press cannot run twice. Nothing typed is shown in an error or logged.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { View } from "react-native";
-import { findProductByBarcode, getProductPackaging, searchProducts, type ProductPage } from "@sis/core";
+import { createSale, findProductByBarcode, getProductPackaging, searchProducts, type ProductPage, type SaleResult } from "@sis/core";
 import type { Storage } from "@sis/db";
 import {
-  EMPTY_POS_CART, POS_SEARCH_DELAY_MS, POS_SEARCH_LIMIT, addToPosCart, errorCodeOf, layout, posAccess, posAutoPick, posCartMessage, posCartWords, posLineView,
+  EMPTY_POS_CART, POS_SEARCH_DELAY_MS, cartToSaleInput, posCartReady, posSaveFailureMessage, posSavedRows, posSaveWords, POS_SEARCH_LIMIT, addToPosCart, errorCodeOf, layout, posAccess, posAutoPick, posCartMessage, posCartWords, posLineView,
   posMoreResultsText, posPackChoices, posQuantityFromText, posReadFailure, posScanMessage, posScanOutcome, posScreenWords, posSearchRows, posSearchWords,
   posTotalsView, readPosInput, removePosLine, setPosLineQuantity,
   type Notice, type PosAccess, type PosCart, type PosCartLine, type PosCartResult, type PosPackChoice, type PosPick, type PosSearchRow,
@@ -35,6 +37,7 @@ export function PosScreen({ storage }: { readonly storage: Storage }) {
   const words = posScreenWords(language);
   const searchWords = posSearchWords(language);
   const cartWords = posCartWords(language);
+  const saveWords = posSaveWords(language);
   const [gate, setGate] = useState<Gate>({ name: "loading" });
   const [attempt, setAttempt] = useState(0);
   const [text, setText] = useState("");
@@ -44,6 +47,8 @@ export function PosScreen({ storage }: { readonly storage: Storage }) {
   const [message, setMessage] = useState<Notice | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirmingClear, setConfirmingClear] = useState(false);
+  const [saved, setSaved] = useState<SaleResult | null>(null);
+  const [saveProblem, setSaveProblem] = useState<Notice | null>(null);
   const cartRef = useRef<PosCart>(EMPTY_POS_CART); // the newest cart, for answers that arrive after the person changed it
   const busyRef = useRef(false);
 
@@ -104,6 +109,8 @@ export function PosScreen({ storage }: { readonly storage: Storage }) {
     }
     commit(result.cart);
     setConfirmingClear(false);
+    setSaved(null);
+    setSaveProblem(null);
     setChoices(null);
     setText("");
     setMessage({ status: "success", text: words.added });
@@ -163,7 +170,7 @@ export function PosScreen({ storage }: { readonly storage: Storage }) {
 
   function changeQuantity(key: string, typed: string): PosCartResult {
     const result = setPosLineQuantity(cartRef.current, key, typed);
-    if (result.ok) { commit(result.cart); setConfirmingClear(false); }
+    if (result.ok) { commit(result.cart); setConfirmingClear(false); setSaveProblem(null); }
     return result;
   }
 
@@ -171,16 +178,42 @@ export function PosScreen({ storage }: { readonly storage: Storage }) {
     const result = removePosLine(cartRef.current, key);
     if (result.ok) commit(result.cart);
     setConfirmingClear(false);
+    setSaveProblem(null);
     setMessage(result.ok ? null : { status: "warning", text: posCartMessage(result.code, language) });
   }
 
   function clearCart(): void {
     commit(EMPTY_POS_CART);
     setConfirmingClear(false);
+    setSaveProblem(null);
     setMessage(null);
   }
 
+  /** Saves the sale through the core. The cart is kept when the core refuses and cleared only after it said yes. */
+  async function save(): Promise<void> {
+    if (!posCartReady(cartRef.current)) return;
+    await exclusive(async () => {
+      setSaveProblem(null);
+      setMessage(null);
+      setChoices(null);
+      setConfirmingClear(false);
+      const sent = cartRef.current;
+      try {
+        const check = await getCurrentSession(storage);
+        if (!check.ok) return setSaveProblem({ status: "danger", text: words.noSalePermission });
+        const scope = { pharmacyId: check.session.pharmacyId, userId: check.session.userId };
+        const result = await createSale(storage, scope, cartToSaleInput(sent));
+        commit(EMPTY_POS_CART);
+        setText("");
+        setSaved(result);
+      } catch (error) {
+        setSaveProblem({ status: "danger", text: posSaveFailureMessage(error, sent, language) }); // fixed words only; the cart stays
+      }
+    });
+  }
+
   const totals = posTotalsView(cart);
+  const ready = posCartReady(cart);
   const more = found.name === "ready" ? posMoreResultsText(found.page.items.length, found.page.total, language) : "";
 
   return (
@@ -197,6 +230,14 @@ export function PosScreen({ storage }: { readonly storage: Storage }) {
       ) : null}
       {gate.name === "ready" && gate.access === "none" ? <NoticeCard notice={{ status: "warning", text: words.noSalePermission }} /> : null}
       {gate.name === "ready" && gate.access === "no_products" ? <NoticeCard notice={{ status: "warning", text: words.noProductsPermission }} /> : null}
+
+      {saved !== null ? (
+        <View style={{ gap: layout.itemGap }}>
+          <NoticeCard notice={{ status: "success", text: saveWords.saved }} />
+          {posSavedRows(saved, language).map((row) => <CardText key={row.label} role="label">{`${row.label}: ${row.value}`}</CardText>)}
+          <Button label={saveWords.newSale} variant="secondary" onPress={() => setSaved(null)} fullWidth />
+        </View>
+      ) : null}
 
       {canSearch ? (
         <View style={{ gap: layout.itemGap }}>
@@ -248,6 +289,8 @@ export function PosScreen({ storage }: { readonly storage: Storage }) {
                 <CardText role="label">{`${cartWords.subtotal}: ${totals.subtotalText}`}</CardText>
               </Card>
               {totals.tooBig ? <NoticeCard notice={{ status: "warning", text: words.totalTooBig }} /> : null}
+              <NoticeCard notice={saveProblem} />
+              <Button label={saveWords.save} onPress={() => { void save(); }} loading={busy} disabled={!ready} fullWidth />
               {confirmingClear ? (
                 <>
                   <Button label={words.confirmClear} variant="danger" onPress={clearCart} fullWidth />

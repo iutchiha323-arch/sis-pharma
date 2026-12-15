@@ -122,12 +122,11 @@ test("every word the screen uses exists in the words, in both languages", () => 
   assert.ok(total >= 20);
 });
 
-test("the screen asks for its permissions, goes through the core for every read, and saves nothing", () => {
+test("the screen asks for its permissions and goes through the core for every read", () => {
   assert.match(code, /storage\.permissionsOf\(/);
   assert.match(code, /posAccess\(granted\)/);
   assert.match(code, /if \(gate\.name === "hidden"\) return null;/);
   for (const fn of ["searchProducts", "findProductByBarcode", "getProductPackaging"]) assert.match(code, new RegExp(`\\b${fn}\\(`), fn);
-  assert.doesNotMatch(code, /\bcreateSale\b|\bcartToSaleInput\b/, "saving is 4.22.4");
   assert.doesNotMatch(code, /\.insert\(|\.update\(|\.transaction\(|\.remove\(|\.delete\(/);
 });
 
