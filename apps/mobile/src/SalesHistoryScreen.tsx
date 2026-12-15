@@ -1,12 +1,28 @@
-// Task 4.24.4.2. Read-only sales-history list. Opening an individual invoice is 4.24.4.3.
+// Task 4.24.4.3. Read-only sales-history list and individual invoice detail.
+// No sale create/edit/void/refund action is available on this screen.
 import { useEffect, useMemo, useState } from "react";
 import { View } from "react-native";
-import { listSales, type SaleHistorySummary, type SaleHistoryStatusFilter } from "@sis/core";
+import {
+  getSaleDetail, listSales,
+  type SaleDetail, type SaleDetailLine, type SaleDetailPayment,
+  type SaleHistorySummary, type SaleHistoryStatusFilter,
+} from "@sis/core";
 import type { Storage } from "@sis/db";
 import {
-  SALES_HISTORY_STATUS_FILTERS, formatCashAmount, space,
-  salesHistoryStatusLabel, salesHistoryPaymentStatusLabel, salesHistoryCanView,
-  salesHistoryLoadErrorMessage, salesHistoryWords, type ColumnDef,
+  SALES_HISTORY_STATUS_FILTERS,
+  HIDDEN_CELL,
+  formatCashAmount,
+  saleDetailPaymentDirectionLabel,
+  saleDetailPaymentMethodLabel,
+  saleDetailPaymentStateLabel,
+  salesHistoryCanView,
+  salesHistoryLoadErrorMessage,
+  salesHistoryPaymentStatusLabel,
+  salesHistoryStatusLabel,
+  salesHistorySummaryRows,
+  salesHistoryWords,
+  space,
+  type ColumnDef,
 } from "@sis/ui";
 import { NoticeCard } from "./auth/Notice";
 import { Button } from "./components/Button";
@@ -17,46 +33,64 @@ import { useLanguage } from "./language";
 import { getCurrentSession } from "./session";
 
 const PAGE_SIZE = 50;
-type ScreenState =
+
+/** Saved timestamp for display only; Latin digits so numbers match the rest of the screen. */
+function formatStamp(ms: number, arabic: boolean): string | null {
+  if (!Number.isFinite(ms) || ms <= 0) return null;
+  try {
+    return new Date(ms).toLocaleString(arabic ? "ar-u-nu-latn" : "en-US");
+  } catch {
+    return new Date(ms).toISOString();
+  }
+}
+
+type ListState =
   | { readonly name: "loading" }
   | { readonly name: "failed"; readonly code?: string }
   | { readonly name: "ready"; readonly items: readonly SaleHistorySummary[]; readonly total: number };
+type DetailState =
+  | { readonly name: "loading" }
+  | { readonly name: "failed"; readonly code?: string }
+  | { readonly name: "ready"; readonly detail: SaleDetail };
 
 export function SalesHistoryScreen({ storage }: { readonly storage: Storage }) {
   const { language } = useLanguage();
   const words = salesHistoryWords(language);
-  const [state, setState] = useState<ScreenState>({ name: "loading" });
+  const [listState, setListState] = useState<ListState>({ name: "loading" });
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState<SaleHistoryStatusFilter>("all");
   const [offset, setOffset] = useState(0);
-  const [attempt, setAttempt] = useState(0);
+  const [listAttempt, setListAttempt] = useState(0);
   const [moreBusy, setMoreBusy] = useState(false);
   const [showCustomer, setShowCustomer] = useState(false);
+  const [selected, setSelected] = useState<SaleHistorySummary | null>(null);
+  const [detailState, setDetailState] = useState<DetailState | null>(null);
+  const [detailAttempt, setDetailAttempt] = useState(0);
 
+  // Read the current page. Core/storage enforce seller row scope and table permissions again.
   useEffect(() => {
     let active = true;
-    if (offset === 0) setState({ name: "loading" });
+    if (offset === 0) setListState({ name: "loading" });
     setMoreBusy(offset > 0);
-
     void (async () => {
       try {
         const check = await getCurrentSession(storage);
         if (!check.ok) {
-          if (active) setState({ name: "failed", code: "forbidden" });
+          if (active) setListState({ name: "failed", code: "forbidden" });
           return;
         }
         const scope = { pharmacyId: check.session.pharmacyId, userId: check.session.userId };
         const granted = await storage.permissionsOf(scope.pharmacyId, scope.userId);
         if (!salesHistoryCanView(granted)) {
-          if (active) setState({ name: "failed", code: "forbidden" });
+          if (active) setListState({ name: "failed", code: "forbidden" });
           return;
         }
+        if (active) setShowCustomer(granted.has("customers.view"));
         const page = await listSales(storage, scope, {
           query: query.trim(), status, limit: PAGE_SIZE, offset,
         });
         if (!active) return;
-        setShowCustomer(granted.has("customers.view"));
-        setState((previous) => ({
+        setListState((previous) => ({
           name: "ready",
           items: offset === 0 ? page.items : previous.name === "ready" ? [...previous.items, ...page.items] : page.items,
           total: page.total,
@@ -64,14 +98,37 @@ export function SalesHistoryScreen({ storage }: { readonly storage: Storage }) {
       } catch (error) {
         if (!active) return;
         const code = (error as { code?: unknown } | null)?.code;
-        setState({ name: "failed", ...(typeof code === "string" ? { code } : {}) });
+        setListState({ name: "failed", ...(typeof code === "string" ? { code } : {}) });
       } finally {
         if (active) setMoreBusy(false);
       }
     })();
-
     return () => { active = false; };
-  }, [storage, query, status, offset, attempt]);
+  }, [storage, query, status, offset, listAttempt]);
+
+  // Read a selected invoice on demand; the core checks sales.view/sales.view_all and seller scope.
+  useEffect(() => {
+    if (selected === null) {
+      setDetailState(null);
+      return undefined;
+    }
+    let active = true;
+    setDetailState({ name: "loading" });
+    void (async () => {
+      try {
+        const check = await getCurrentSession(storage);
+        if (!check.ok) throw Object.assign(new Error("forbidden"), { code: "forbidden" });
+        const scope = { pharmacyId: check.session.pharmacyId, userId: check.session.userId };
+        const detail = await getSaleDetail(storage, scope, selected.id);
+        if (active) setDetailState({ name: "ready", detail });
+      } catch (error) {
+        if (!active) return;
+        const code = (error as { code?: unknown } | null)?.code;
+        setDetailState({ name: "failed", ...(typeof code === "string" ? { code } : {}) });
+      }
+    })();
+    return () => { active = false; };
+  }, [storage, selected?.id, detailAttempt]);
 
   const columns = useMemo<readonly ColumnDef<SaleHistorySummary>[]>(() => {
     const base: ColumnDef<SaleHistorySummary>[] = [
@@ -89,8 +146,86 @@ export function SalesHistoryScreen({ storage }: { readonly storage: Storage }) {
     return base;
   }, [words, language, showCustomer]);
 
-  const retry = () => { setOffset(0); setAttempt((value) => value + 1); };
-  const hasMore = state.name === "ready" && state.items.length < state.total;
+  const lineColumns = useMemo<readonly ColumnDef<SaleDetailLine>[]>(() => [
+    { id: "lineNo", header: words.lineNo, kind: "number", value: (line) => line.lineNo },
+    { id: "product", header: words.product, kind: "text", value: (line) => line.productName ?? HIDDEN_CELL, primary: true, weight: 2 },
+    { id: "unit", header: words.unit, kind: "text", value: (line) => line.unitName ?? HIDDEN_CELL },
+    { id: "baseUnit", header: words.baseUnit, kind: "text", value: (line) => line.baseUnit ?? HIDDEN_CELL },
+    { id: "unitQuantity", header: words.unitQuantity, kind: "number", value: (line) => line.unitQuantity },
+    { id: "unitFactor", header: words.unitFactor, kind: "number", value: (line) => line.unitFactor },
+    { id: "quantity", header: words.baseQuantity, kind: "number", value: (line) => line.quantity },
+    { id: "unitPrice", header: words.unitPrice, kind: "code", value: (line) => formatCashAmount(line.unitPrice) },
+    { id: "discount", header: words.lineDiscount, kind: "code", value: (line) => formatCashAmount(line.discount) },
+    { id: "tax", header: words.lineTax, kind: "code", value: (line) => formatCashAmount(line.tax) },
+    { id: "lineTotal", header: words.lineTotal, kind: "code", value: (line) => formatCashAmount(line.lineTotal) },
+  ], [words]);
+
+  const paymentColumns = useMemo<readonly ColumnDef<SaleDetailPayment>[]>(() => [
+    { id: "method", header: words.method, kind: "text", value: (payment) => saleDetailPaymentMethodLabel(payment.method, language), primary: true },
+    { id: "direction", header: words.direction, kind: "text", value: (payment) => saleDetailPaymentDirectionLabel(payment.direction, language) },
+    { id: "amount", header: words.amount, kind: "code", value: (payment) => formatCashAmount(payment.amount) },
+    { id: "status", header: words.paymentState, kind: "text", value: (payment) => saleDetailPaymentStateLabel(payment.status, language) },
+    { id: "createdAt", header: words.createdAt, kind: "code", value: (payment) => formatStamp(payment.createdAt, language === "ar") },
+    { id: "shift", header: words.shift, kind: "code", value: (payment) => payment.shiftId },
+  ], [words, language]);
+
+  const retryList = () => { setOffset(0); setListAttempt((value) => value + 1); };
+  const retryDetail = () => setDetailAttempt((value) => value + 1);
+  const hasMore = listState.name === "ready" && listState.items.length < listState.total;
+
+  if (selected !== null) {
+    const detail = detailState?.name === "ready" ? detailState.detail : null;
+    const summaryRows = detail === null ? [] : salesHistorySummaryRows({
+      invoiceNo: detail.invoiceNo,
+      businessDate: detail.businessDate,
+      customerName: detail.customerName,
+      sellerName: detail.sellerName ?? "",
+      subtotal: detail.subtotal,
+      discount: detail.discount,
+      tax: detail.tax,
+      total: detail.total,
+      status: detail.status,
+      lineCount: detail.lines.length,
+      // Paid/remaining figures are read from the list read-model; never reconstructed in the UI.
+      paidAmount: selected.paidAmount,
+      remainingAmount: selected.remainingAmount,
+      paymentStatus: selected.paymentStatus,
+      version: detail.version,
+    }, language);
+    return (
+      <Card>
+        <Button label={words.back} variant="secondary" onPress={() => { setSelected(null); setDetailState(null); }} fullWidth />
+        <CardText role="label">{words.detailTitle}</CardText>
+        {detailState?.name === "loading" || detailState === null ? <CardText role="bodySmall">{words.loadingDetail}</CardText> : null}
+        {detailState?.name === "failed" ? (
+          <>
+            <NoticeCard notice={{ status: "danger", text: salesHistoryLoadErrorMessage(detailState.code, language) }} />
+            <Button label={words.retry} variant="secondary" onPress={retryDetail} fullWidth />
+          </>
+        ) : null}
+        {detail !== null ? (
+          <>
+            <View style={{ gap: space[2] }}>
+              {summaryRows.map((row) => (
+                <View key={row.key} style={{ gap: space[1] }}>
+                  <CardText role="label">{row.label}</CardText>
+                  <CardText>{row.value}</CardText>
+                </View>
+              ))}
+            </View>
+            <CardText role="label">{words.linesTitle}</CardText>
+            {detail.lines.length === 0
+              ? <CardText role="bodySmall">{words.noLines}</CardText>
+              : <DataList columns={lineColumns} rows={detail.lines} keyOf={(line) => line.id} embedded />}
+            <CardText role="label">{words.paymentsTitle}</CardText>
+            {detail.payments.length === 0
+              ? <CardText role="bodySmall">{words.noPayments}</CardText>
+              : <DataList columns={paymentColumns} rows={detail.payments} keyOf={(payment) => payment.id} embedded />}
+          </>
+        ) : null}
+      </Card>
+    );
+  }
 
   return (
     <Card>
@@ -112,30 +247,24 @@ export function SalesHistoryScreen({ storage }: { readonly storage: Storage }) {
             onPress={() => { setStatus(value); setOffset(0); }}
           />
         ))}
-        <Button label={words.refresh} variant="secondary" onPress={retry} />
+        <Button label={words.refresh} variant="secondary" onPress={retryList} />
       </View>
-      {state.name === "loading" ? <CardText role="bodySmall">{words.loading}</CardText> : null}
-      {state.name === "failed" ? (
+      {listState.name === "loading" ? <CardText role="bodySmall">{words.loading}</CardText> : null}
+      {listState.name === "failed" ? (
         <>
-          <NoticeCard notice={{ status: "danger", text: salesHistoryLoadErrorMessage(state.code, language) }} />
-          <Button label={words.retry} variant="secondary" onPress={retry} fullWidth />
+          <NoticeCard notice={{ status: "danger", text: salesHistoryLoadErrorMessage(listState.code, language) }} />
+          <Button label={words.retry} variant="secondary" onPress={retryList} fullWidth />
         </>
       ) : null}
-      {state.name === "ready" && state.items.length === 0 ? (
+      {listState.name === "ready" && listState.items.length === 0 ? (
         <CardText role="bodySmall">{query.trim() === "" && status === "all" ? words.empty : words.noMatch}</CardText>
       ) : null}
-      {state.name === "ready" && state.items.length > 0 ? (
-        <DataList columns={columns} rows={state.items} keyOf={(sale) => sale.id} embedded />
+      {listState.name === "ready" && listState.items.length > 0 ? (
+        <DataList columns={columns} rows={listState.items} keyOf={(sale) => sale.id} onPressRow={(sale) => setSelected(sale)} embedded />
       ) : null}
       {hasMore ? (
-        <Button
-          label={words.more}
-          variant="secondary"
-          loading={moreBusy}
-          disabled={moreBusy}
-          onPress={() => { if (!moreBusy) setOffset((value) => value + PAGE_SIZE); }}
-          fullWidth
-        />
+        <Button label={words.more} variant="secondary" loading={moreBusy} disabled={moreBusy}
+          onPress={() => { if (!moreBusy) setOffset((value) => value + PAGE_SIZE); }} fullWidth />
       ) : null}
     </Card>
   );

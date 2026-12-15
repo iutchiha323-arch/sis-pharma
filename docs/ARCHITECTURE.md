@@ -475,3 +475,10 @@ Known limits of 2.8.3.1, by design: removal from the END of the chain is not det
 - Customer names/column are shown only when the current session has `customers.view`. Error messages use fixed bilingual words; raw exception text is never rendered.
 - Adds `SalesWorkspace.tsx` with tabs for point of sale and sales history. The POS component stays mounted while history is selected, preserving the in-memory cart when switching tabs. `SignedInScreen.tsx` now routes the existing sales section to this workspace, and the 4.22 navigation test in `pos-screen.test.ts` follows that routing.
 - The list has no sale creation, edit, void, refund or invoice-detail action. Individual invoice detail is deferred to 4.24.4.3. No database/schema, permissions, core business logic or `docs/SPEC.md` changes.
+
+### 4.24.4.3 — individual invoice detail view (READ-ONLY UI)
+- Extends the 4.24.4.2 sales-history list so selecting a row loads the invoice through `getSaleDetail` using the active pharmacy/user scope. The core/storage layer remains authoritative for sales permissions and seller-level row visibility.
+- Displays saved invoice header/totals and persisted line items: product/current catalogue label, sold unit, base unit, entered quantity, conversion factor, base quantity, unit price, line discount, line tax and stored line total. The screen does not recalculate totals.
+- Displays persisted payment rows including method, direction, retained amount, status, timestamp and shift ID. Values hidden by catalogue permission use `HIDDEN_CELL`, never 0 or an empty cell. It does not infer a debt/account state or invent a missing payment record.
+- Detail errors use fixed bilingual messages; raw exception text is not displayed. Back navigation returns to the list filters/page in the same screen state.
+- Keeps all earlier tests in `sales-history-screen.test.ts` and appends detail-view tests (scope, line fields, payment fields, hidden catalogue cells, bilingual words). No sale mutation, schema change, permission-policy change, or `docs/SPEC.md` modification.

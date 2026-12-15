@@ -76,3 +76,58 @@ test("sales workspace keeps the point-of-sale component mounted when history is 
   assert.match(source, /display:\s*panel\s*===\s*"pos"\s*\?\s*"flex"\s*:\s*"none"/);
   assert.match(source, /<SalesHistoryScreen storage=\{storage\} \/>/);
 });
+
+// ---- 4.24.4.3: invoice detail view (appended; the earlier tests above are kept unchanged) ----
+test("the list reads with search, status and paging and opens a row for detail (4.24.4.3)", () => {
+  const source = read("apps/mobile/src/SalesHistoryScreen.tsx");
+  assert.match(source, /query:\s*query\.trim\(\)/);
+  assert.match(source, /status,\s*limit:/);
+  assert.match(source, /PAGE_SIZE\s*=\s*50/);
+  assert.match(source, /onPressRow=/);
+});
+
+test("opening a row reads the invoice through getSaleDetail with the current session scope (4.24.4.3)", () => {
+  const source = read("apps/mobile/src/SalesHistoryScreen.tsx");
+  assert.match(source, /getSaleDetail\s*\(/);
+  assert.match(source, /pharmacyId:\s*check\.session\.pharmacyId/);
+  assert.match(source, /userId:\s*check\.session\.userId/);
+  assert.match(source, /selected\.id/);
+  assert.doesNotMatch(source, /\b(?:createSale|updateSale|deleteSale|voidSale|refundSale)\s*\(/);
+  assert.doesNotMatch(source, /\b(?:error|err|e)\.message\b/);
+});
+
+test("invoice detail shows saved line quantities, pack factors and amounts without recalculating (4.24.4.3)", () => {
+  const source = read("apps/mobile/src/SalesHistoryScreen.tsx");
+  for (const field of ["lineNo", "productName", "unitName", "baseUnit", "unitQuantity", "unitFactor", "quantity", "unitPrice", "discount", "tax", "lineTotal"]) {
+    assert.match(source, new RegExp(`line\\.${field}`), field);
+  }
+  assert.match(source, /words\.linesTitle/);
+  assert.doesNotMatch(source, /\.reduce\s*\(/);
+});
+
+test("invoice detail shows persisted payment method, direction, amount, status, time and shift (4.24.4.3)", () => {
+  const source = read("apps/mobile/src/SalesHistoryScreen.tsx");
+  for (const field of ["method", "direction", "amount", "status", "createdAt", "shiftId"]) {
+    assert.match(source, new RegExp(`payment\\.${field}`), field);
+  }
+  for (const helper of ["saleDetailPaymentMethodLabel", "saleDetailPaymentDirectionLabel", "saleDetailPaymentStateLabel"]) {
+    assert.match(source, new RegExp(helper), helper);
+  }
+  assert.match(source, /words\.paymentsTitle/);
+});
+
+test("permission-hidden catalogue values use HIDDEN_CELL and spacing uses the central tokens (4.24.4.3)", () => {
+  const source = read("apps/mobile/src/SalesHistoryScreen.tsx");
+  assert.match(source, /HIDDEN_CELL/);
+  assert.match(source, /space\[2\]/);
+  assert.doesNotMatch(source, /gap:\s*\d/);
+});
+
+test("every word the detail view needs exists in both languages (4.24.4.3)", () => {
+  const keys = ["detailTitle", "loadingDetail", "back", "retry", "linesTitle", "noLines", "paymentsTitle", "noPayments", "lineNo", "product", "unit", "baseUnit",
+    "unitQuantity", "unitFactor", "baseQuantity", "unitPrice", "lineDiscount", "lineTax", "lineTotal", "method", "direction", "amount", "paymentState", "createdAt", "shift"];
+  for (const language of ["ar", "en"] as const) {
+    const words = salesHistoryWords(language) as unknown as Record<string, unknown>;
+    for (const key of keys) assert.ok(typeof words[key] === "string" && (words[key] as string).trim() !== "", `${language}:${key}`);
+  }
+});
