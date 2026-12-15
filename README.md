@@ -14,3 +14,6 @@ The POS screen logic is tested on real storage; the screen has not been run on a
 
 ## POS payment flow check (task 4.23.5)
 The full payment route is tested on real storage. Device, browser and Windows checks: docs/POS-PAYMENTS-CHECKLIST.md
+
+## Sales history and invoice detail check (task 4.24.5)
+The read-only history/detail route has automated source and real-storage checks. Android, Web and Windows interaction still requires a person to run and record the checklist: `docs/SALES-HISTORY-CHECKLIST.md`.
