@@ -1,0 +1,303 @@
+// Task 4.22.3. The POS screen (شاشة نقطة البيع): search a product by name or code, scan or type a barcode, choose the pack, and see the cart with its totals.
+// It SAVES NOTHING: the save button and the errors of `createSale` are task 4.22.4.
+// Every rule is decided in @sis/ui (pos-cart.ts: the cart, pos-search.ts: finding and scanning, pos-screen.ts: access, totals and words) and tested there;
+// every read goes through the core (searchProducts, findProductByBarcode, getProductPackaging), which checks the permission again.
+// - Needs `sales.create` to sell and `products.view` to search. Without `sales.create` the screen says so in words; it is never an empty box.
+// - Typing searches after a pause (the same text search as the products screen). A barcode is looked up only when the person SUBMITS it (the Enter of a scanner or the
+//   search key): a code typed slowly must never put a product in the cart by itself. A code with no product falls back to the text search that is already on screen.
+// - A product with only the base unit goes into the cart at once; with packs the cashier chooses one. The PRICE comes from the database and is shown, never typed.
+// - The cart lives in memory of this screen only. An older, slower answer never replaces a newer one. A press cannot run twice. Nothing typed is shown in an error or logged.
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { View } from "react-native";
+import { findProductByBarcode, getProductPackaging, searchProducts, type ProductPage } from "@sis/core";
+import type { Storage } from "@sis/db";
+import {
+  EMPTY_POS_CART, POS_SEARCH_DELAY_MS, POS_SEARCH_LIMIT, addToPosCart, errorCodeOf, layout, posAccess, posAutoPick, posCartMessage, posCartWords, posLineView,
+  posMoreResultsText, posPackChoices, posQuantityFromText, posReadFailure, posScanMessage, posScanOutcome, posScreenWords, posSearchRows, posSearchWords,
+  posTotalsView, readPosInput, removePosLine, setPosLineQuantity,
+  type Notice, type PosAccess, type PosCart, type PosCartLine, type PosCartResult, type PosPackChoice, type PosPick, type PosSearchRow,
+} from "@sis/ui";
+import { NoticeCard } from "./auth/Notice";
+import { Button } from "./components/Button";
+import { Card, CardText } from "./components/Card";
+import { TextField } from "./components/TextField";
+import { useLanguage } from "./language";
+import { getCurrentSession } from "./session";
+
+type Gate = { readonly name: "loading" | "hidden" | "failed" } | { readonly name: "ready"; readonly access: PosAccess };
+type Found =
+  | { readonly name: "idle" | "searching" | "failed" | "forbidden" }
+  | { readonly name: "ready"; readonly page: ProductPage };
+interface Choices { readonly productName: string; readonly items: readonly PosPackChoice[] }
+
+export function PosScreen({ storage }: { readonly storage: Storage }) {
+  const { language } = useLanguage();
+  const words = posScreenWords(language);
+  const searchWords = posSearchWords(language);
+  const cartWords = posCartWords(language);
+  const [gate, setGate] = useState<Gate>({ name: "loading" });
+  const [attempt, setAttempt] = useState(0);
+  const [text, setText] = useState("");
+  const [found, setFound] = useState<Found>({ name: "idle" });
+  const [cart, setCart] = useState<PosCart>(EMPTY_POS_CART);
+  const [choices, setChoices] = useState<Choices | null>(null);
+  const [message, setMessage] = useState<Notice | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [confirmingClear, setConfirmingClear] = useState(false);
+  const cartRef = useRef<PosCart>(EMPTY_POS_CART); // the newest cart, for answers that arrive after the person changed it
+  const busyRef = useRef(false);
+
+  const commit = useCallback((next: PosCart) => { cartRef.current = next; setCart(next); }, []);
+
+  // what the person may do (one read; an older answer must not replace a newer one)
+  useEffect(() => {
+    let active = true;
+    const show = (next: Gate) => { if (active) setGate(next); };
+    (async () => {
+      try {
+        const check = await getCurrentSession(storage);
+        if (!check.ok) return show({ name: "hidden" });
+        const granted = await storage.permissionsOf(check.session.pharmacyId, check.session.userId);
+        show({ name: "ready", access: posAccess(granted) });
+      } catch {
+        show({ name: "failed" }); // fixed words only
+      }
+    })();
+    return () => { active = false; };
+  }, [storage, attempt]);
+
+  const canSearch = gate.name === "ready" && gate.access === "ok";
+
+  // the text search, after the typing pauses (an older, slower search must not replace a newer one)
+  useEffect(() => {
+    if (!canSearch) return;
+    const input = readPosInput(text);
+    if (input.kind === "empty") { setFound({ name: "idle" }); return; }
+    let active = true;
+    const show = (next: Found) => { if (active) setFound(next); };
+    setFound({ name: "searching" });
+    const timer = setTimeout(() => {
+      void (async () => {
+        try {
+          const check = await getCurrentSession(storage);
+          if (!check.ok) return show({ name: "forbidden" });
+          const scope = { pharmacyId: check.session.pharmacyId, userId: check.session.userId };
+          show({ name: "ready", page: await searchProducts(storage, scope, input.query, POS_SEARCH_LIMIT) });
+        } catch (error) {
+          show({ name: posReadFailure(errorCodeOf(error)) }); // fixed words only
+        }
+      })();
+    }, POS_SEARCH_DELAY_MS);
+    return () => { active = false; clearTimeout(timer); };
+  }, [storage, text, attempt, canSearch]);
+
+  const rows = useMemo<readonly PosSearchRow[]>(() => (found.name === "ready" ? posSearchRows(found.page.items, language) : []), [found, language]);
+
+  if (gate.name === "hidden") return null;
+
+  /** Puts a pick in the cart (the newest cart), then clears what was typed. Says why in words when the cart refuses. */
+  function addPick(pick: PosPick): void {
+    const result = addToPosCart(cartRef.current, pick);
+    if (!result.ok) {
+      setMessage({ status: "danger", text: posCartMessage(result.code, language) });
+      return;
+    }
+    commit(result.cart);
+    setConfirmingClear(false);
+    setChoices(null);
+    setText("");
+    setMessage({ status: "success", text: words.added });
+  }
+
+  /** Runs one lookup at a time: a second press while one is running does nothing. */
+  async function exclusive(work: () => Promise<void>): Promise<void> {
+    if (busyRef.current) return;
+    busyRef.current = true;
+    setBusy(true);
+    try { await work(); } finally { busyRef.current = false; setBusy(false); }
+  }
+
+  async function chooseProduct(row: PosSearchRow): Promise<void> {
+    await exclusive(async () => {
+      setMessage(null);
+      setChoices(null);
+      try {
+        const check = await getCurrentSession(storage);
+        if (!check.ok) return setMessage({ status: "danger", text: words.noSalePermission });
+        const packaging = await getProductPackaging(storage, { pharmacyId: check.session.pharmacyId, userId: check.session.userId }, row.productId);
+        const items = posPackChoices(packaging);
+        const auto = posAutoPick(items);
+        if (auto !== null) return addPick(auto);
+        if (items.length === 0) return setMessage({ status: "warning", text: searchWords.inactive });
+        setChoices({ productName: packaging.productName, items });
+      } catch {
+        setMessage({ status: "danger", text: words.unitsFailed });
+      }
+    });
+  }
+
+  /** The Enter of a scanner or the search key: a code is looked up; a text is already being searched. */
+  async function submit(): Promise<void> {
+    const input = readPosInput(text);
+    if (input.kind !== "code") return;
+    await exclusive(async () => {
+      setMessage(null);
+      setChoices(null);
+      try {
+        const check = await getCurrentSession(storage);
+        if (!check.ok) return setMessage({ status: "danger", text: words.noSalePermission });
+        const scope = { pharmacyId: check.session.pharmacyId, userId: check.session.userId };
+        const match = await findProductByBarcode(storage, scope, input.code);
+        // the name of the base unit is needed only when the code is of the base unit of an active product
+        const baseUnitName = match !== null && match.unit === null && match.productStatus === "active"
+          ? (await getProductPackaging(storage, scope, match.productId)).baseUnit
+          : "";
+        const outcome = posScanOutcome(match, baseUnitName);
+        if (outcome.kind === "pick") return addPick(outcome.pick);
+        setMessage({ status: outcome.kind === "not_found" ? "info" : "warning", text: posScanMessage(outcome, language) });
+      } catch {
+        setMessage({ status: "danger", text: words.scanFailed });
+      }
+    });
+  }
+
+  function changeQuantity(key: string, typed: string): PosCartResult {
+    const result = setPosLineQuantity(cartRef.current, key, typed);
+    if (result.ok) { commit(result.cart); setConfirmingClear(false); }
+    return result;
+  }
+
+  function removeLine(key: string): void {
+    const result = removePosLine(cartRef.current, key);
+    if (result.ok) commit(result.cart);
+    setConfirmingClear(false);
+    setMessage(result.ok ? null : { status: "warning", text: posCartMessage(result.code, language) });
+  }
+
+  function clearCart(): void {
+    commit(EMPTY_POS_CART);
+    setConfirmingClear(false);
+    setMessage(null);
+  }
+
+  const totals = posTotalsView(cart);
+  const more = found.name === "ready" ? posMoreResultsText(found.page.items.length, found.page.total, language) : "";
+
+  return (
+    <Card>
+      <CardText role="label">{words.title}</CardText>
+      <CardText role="bodySmall">{words.note}</CardText>
+
+      {gate.name === "loading" ? <CardText role="bodySmall">{words.loading}</CardText> : null}
+      {gate.name === "failed" ? (
+        <>
+          <NoticeCard notice={{ status: "danger", text: words.searchFailed }} />
+          <Button label={words.retry} onPress={() => { setGate({ name: "loading" }); setAttempt((n) => n + 1); }} variant="secondary" fullWidth />
+        </>
+      ) : null}
+      {gate.name === "ready" && gate.access === "none" ? <NoticeCard notice={{ status: "warning", text: words.noSalePermission }} /> : null}
+      {gate.name === "ready" && gate.access === "no_products" ? <NoticeCard notice={{ status: "warning", text: words.noProductsPermission }} /> : null}
+
+      {canSearch ? (
+        <View style={{ gap: layout.itemGap }}>
+          <TextField label={searchWords.search} value={text} kind="search" hint={searchWords.placeholder} disabled={busy} returnKeyType="search"
+            onChangeText={(next) => { setText(next); setMessage(null); setChoices(null); }} onSubmitEditing={() => { void submit(); }} />
+          <NoticeCard notice={message} />
+          {choices !== null ? (
+            <View style={{ gap: layout.itemGap }}>
+              <CardText role="label">{`${choices.productName} — ${searchWords.chooseUnit}`}</CardText>
+              {choices.items.map((choice) => (
+                <Button key={choice.unitId ?? "base"} label={choice.selectable ? `${choice.label} — ${choice.priceText}` : `${choice.label} — ${words.noPrice}`}
+                  variant="secondary" disabled={!choice.selectable || busy} onPress={() => { if (choice.pick !== null) addPick(choice.pick); }} fullWidth />
+              ))}
+              <Button label={words.cancel} variant="ghost" onPress={() => setChoices(null)} fullWidth />
+            </View>
+          ) : null}
+          {found.name === "searching" ? <CardText role="bodySmall">{words.searching}</CardText> : null}
+          {found.name === "failed" ? (
+            <>
+              <NoticeCard notice={{ status: "danger", text: words.searchFailed }} />
+              <Button label={words.retry} onPress={() => setAttempt((n) => n + 1)} variant="secondary" fullWidth />
+            </>
+          ) : null}
+          {found.name === "forbidden" ? <NoticeCard notice={{ status: "warning", text: words.searchForbidden }} /> : null}
+          {found.name === "ready" && rows.length === 0 ? <CardText role="bodySmall">{searchWords.noResults}</CardText> : null}
+          {rows.map((row) => (
+            <Card key={row.productId} variant="muted" elevation="none" {...(row.selectable ? { onPress: () => { void chooseProduct(row); }, accessibilityLabel: row.title } : {})}>
+              <CardText role="label">{row.title}</CardText>
+              {row.subtitle === "" ? null : <CardText role="bodySmall">{row.subtitle}</CardText>}
+              <CardText role="bodySmall">{`${cartWords.unit}: ${row.baseUnit}`}</CardText>
+              {row.note === "" ? null : <CardText role="bodySmall">{row.note}</CardText>}
+            </Card>
+          ))}
+          {more === "" ? null : <CardText role="bodySmall">{more}</CardText>}
+        </View>
+      ) : null}
+
+      {gate.name === "ready" && gate.access !== "none" ? (
+        <View style={{ gap: layout.itemGap }}>
+          <CardText role="label">{cartWords.title}</CardText>
+          {cart.length === 0 ? <CardText role="bodySmall">{cartWords.empty}</CardText> : null}
+          {cart.map((line) => (
+            <CartLine key={line.key} line={line} onQuantity={changeQuantity} onRemove={removeLine} />
+          ))}
+          {cart.length === 0 ? null : (
+            <>
+              <Card variant="muted" elevation="none">
+                <CardText role="label">{`${cartWords.lines}: ${totals.lines}`}</CardText>
+                <CardText role="label">{`${cartWords.subtotal}: ${totals.subtotalText}`}</CardText>
+              </Card>
+              {totals.tooBig ? <NoticeCard notice={{ status: "warning", text: words.totalTooBig }} /> : null}
+              {confirmingClear ? (
+                <>
+                  <Button label={words.confirmClear} variant="danger" onPress={clearCart} fullWidth />
+                  <Button label={words.cancel} variant="ghost" onPress={() => setConfirmingClear(false)} fullWidth />
+                </>
+              ) : (
+                <Button label={cartWords.clear} variant="secondary" onPress={() => setConfirmingClear(true)} fullWidth />
+              )}
+            </>
+          )}
+        </View>
+      ) : null}
+    </Card>
+  );
+}
+
+interface CartLineProps {
+  readonly line: PosCartLine;
+  readonly onQuantity: (key: string, typed: string) => PosCartResult;
+  readonly onRemove: (key: string) => void;
+}
+
+/** One line of the cart. The quantity is a field: a value that is not a whole number from 1 up is NOT used (the line keeps its last good quantity) and says why. */
+function CartLine({ line, onQuantity, onRemove }: CartLineProps) {
+  const { language } = useLanguage();
+  const cartWords = posCartWords(language);
+  const view = posLineView(line);
+  const [typed, setTyped] = useState(view.quantityText);
+  const [problem, setProblem] = useState<string | undefined>(undefined);
+
+  // the same product added again (or any change from outside) changes the quantity: the field shows it
+  useEffect(() => {
+    if (posQuantityFromText(typed) !== line.quantity) { setTyped(String(line.quantity)); setProblem(undefined); }
+  }, [line.quantity]);
+
+  function change(next: string): void {
+    setTyped(next);
+    const quantity = posQuantityFromText(next);
+    if (quantity === null) { setProblem(cartWords.errors.quantity_invalid); return; }
+    const result = onQuantity(line.key, String(quantity));
+    setProblem(result.ok ? undefined : posCartMessage(result.code, language));
+  }
+
+  return (
+    <Card variant="muted" elevation="none">
+      <CardText role="label">{view.title}</CardText>
+      <CardText role="bodySmall">{`${cartWords.unit}: ${view.unitName} · ${cartWords.price}: ${view.priceText}`}</CardText>
+      <TextField label={cartWords.quantity} value={typed} kind="integer" error={problem} onChangeText={change} />
+      {view.totalText === "" ? null : <CardText role="bodySmall">{`${cartWords.lineTotal}: ${view.totalText}`}</CardText>}
+      <Button label={cartWords.remove} variant="secondary" onPress={() => onRemove(line.key)} fullWidth />
+    </Card>
+  );
+}
