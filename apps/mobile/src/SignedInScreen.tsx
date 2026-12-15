@@ -16,7 +16,7 @@ import { FormScroll } from "./components/FormScroll";
 import { DashboardScreen } from "./DashboardScreen";
 import { DrugCatalogScreen } from "./DrugCatalogScreen";
 import { NavShell } from "./components/NavShell";
-import { PosScreen } from "./PosScreen";
+import { SalesWorkspace } from "./SalesWorkspace";
 import { ProductsScreen } from "./ProductsScreen";
 import { StockSection } from "./StockSection";
 import { BatchesSection } from "./BatchesSection";
@@ -99,7 +99,7 @@ export function SignedInScreen({ storage, displayName, onSignedOut }: SignedInSc
       </>
       ) : null}
       {section === "sales" ? (
-      <PosScreen storage={storage} />
+      <SalesWorkspace storage={storage} />
       ) : null}
       {section === "products" ? (
       <>

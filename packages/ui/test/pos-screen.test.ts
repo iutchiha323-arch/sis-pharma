@@ -102,9 +102,12 @@ test("the sale section is in the navigation, in both languages, and the signed-i
   assert.equal(translate("ar", "nav.sales"), NAV_ITEMS.find((i) => i.id === "sales")?.label);
   assert.equal(translate("en", "nav.sales"), "Sales");
   const s = app("SignedInScreen.tsx");
-  assert.match(s, /import \{ PosScreen \} from "\.\/PosScreen";/);
+  assert.match(s, /import \{ SalesWorkspace \} from "\.\/SalesWorkspace";/);
   assert.match(s, /section === "sales"/);
-  assert.match(s, /<PosScreen storage=\{storage\} \/>/);
+  assert.match(s, /<SalesWorkspace storage=\{storage\} \/>/);
+  const workspace = app("SalesWorkspace.tsx");
+  assert.match(workspace, /import \{ PosScreen \} from "\.\/PosScreen";/);
+  assert.match(workspace, /<PosScreen storage=\{storage\} \/>/);
 });
 
 test("every word the screen uses exists in the words, in both languages", () => {

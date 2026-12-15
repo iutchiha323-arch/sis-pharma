@@ -469,3 +469,9 @@ Known limits of 2.8.3.1, by design: removal from the END of the chain is not det
 - Adds `packages/ui/src/sales-history-screen.ts` with a UI-level permission gate for `sales.view` / `sales.view_all` and fixed bilingual error mapping. The core/storage layer remains authoritative for actual data access and row visibility.
 - Adds focused unit tests for the permission gate and safe error fallback. Unknown error text is never shown to the user.
 - This foundation part does not add a mobile screen, sales workspace, navigation entry, database/schema change, sale mutation, or change to `docs/SPEC.md`.
+
+### 4.24.4.2 — mobile sales-history list and POS workspace (READ-ONLY UI)
+- Adds `apps/mobile/src/SalesHistoryScreen.tsx`, a read-only list backed by `listSales` from `@sis/core`, with invoice/customer/seller search, sale-status filters, refresh, and 50-row paging. The core/storage layer remains responsible for seller-level row visibility and permission enforcement.
+- Customer names/column are shown only when the current session has `customers.view`. Error messages use fixed bilingual words; raw exception text is never rendered.
+- Adds `SalesWorkspace.tsx` with tabs for point of sale and sales history. The POS component stays mounted while history is selected, preserving the in-memory cart when switching tabs. `SignedInScreen.tsx` now routes the existing sales section to this workspace, and the 4.22 navigation test in `pos-screen.test.ts` follows that routing.
+- The list has no sale creation, edit, void, refund or invoice-detail action. Individual invoice detail is deferred to 4.24.4.3. No database/schema, permissions, core business logic or `docs/SPEC.md` changes.

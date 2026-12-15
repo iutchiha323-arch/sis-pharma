@@ -59,3 +59,20 @@ test("the helper file is exported from @sis/ui and stays pure (relative imports 
   for (const m of source.matchAll(/^\s*import\b[^;]*?from\s+"([^"]+)";/gm)) assert.match(m[1] as string, /^\.\/[a-z-]+\.ts$/, m[1]);
   assert.doesNotMatch(source, /\b(?:Date\.now|new Date|Math\.random|fetch|console|process|localStorage|sessionStorage|require)\b/);
 });
+
+test("mobile history screen reads through core and exposes no sale mutation path (4.24.4.2)", () => {
+  const source = read("apps/mobile/src/SalesHistoryScreen.tsx");
+  assert.match(source, /listSales\s*\(/);
+  assert.match(source, /getCurrentSession\s*\(/);
+  assert.match(source, /salesHistoryCanView\s*\(/);
+  assert.match(source, /<DataList/);
+  assert.doesNotMatch(source, /\b(?:createSale|updateSale|deleteSale|voidSale|refundSale)\s*\(/);
+  assert.doesNotMatch(source, /\b(?:error|err|e)\.message\b/);
+});
+
+test("sales workspace keeps the point-of-sale component mounted when history is selected (4.24.4.2)", () => {
+  const source = read("apps/mobile/src/SalesWorkspace.tsx");
+  assert.match(source, /<PosScreen storage=\{storage\} \/>/);
+  assert.match(source, /display:\s*panel\s*===\s*"pos"\s*\?\s*"flex"\s*:\s*"none"/);
+  assert.match(source, /<SalesHistoryScreen storage=\{storage\} \/>/);
+});
