@@ -26,6 +26,7 @@ export * from "./batches.ts";
 export * from "./stock-adjust.ts";
 export * from "./stock-count.ts";
 export * from "./purchases.ts";
+export * from "./sale-totals.ts";
 export * from "./purchase-receive.ts";
 export * from "./purchase-orders.ts";
 export * from "./purchase-order-receiving.ts";
