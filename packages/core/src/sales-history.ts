@@ -1,5 +1,5 @@
-// Task 4.24.1. Read-only sales history query (سجل المبيعات).
-// This task only reads existing sales, lines, users, customers and posted payments. It does not create, edit, void or refund a sale.
+// Tasks 4.24.1 and 4.25. Read-only sales history query (سجل المبيعات), including posted refunds and completed returns.
+// Return creation remains a separate atomic operation in sale-return.ts.
 // Row-level visibility is enforced again by @sis/db: sales.view sees the caller's sales; sales.view_all sees all sellers.
 // Seller names come from the users table, which @sis/db shows to a person only for their own row unless they hold users.view.
 import { checkExpiryDate } from "./batches.ts";
@@ -86,10 +86,12 @@ export interface SaleHistorySummary {
   total: number;
   status: SaleHistoryStatus;
   lineCount: number;
-  /** Sum of posted incoming payments recorded for this sale. Refunds are a separate future task (4.25). */
+  /** Net amount retained by the pharmacy: posted incoming payments minus posted refunds. */
   paidAmount: number;
-  /** total - paidAmount, floored at zero; this is not a debt ledger or credit-limit decision. */
+  /** Remaining amount after completed returns and net payments; not a debt ledger or credit-limit decision. */
   remainingAmount: number;
+  /** Total amount of completed returns applied to this invoice. */
+  returnedAmount: number;
   /** No payment rows is deliberately not labelled as on-account: legacy callers could omit payments. */
   paymentStatus: SaleHistoryPaymentStatus;
   /** Version of the sale row at the time it was read. */
@@ -173,10 +175,11 @@ export async function listSales(
       );
       const page = matching.slice(offset, offset + limit);
       const ids = page.map((sale) => text(sale["id"]));
-      const [lines, payments] = ids.length > 0 ? await Promise.all([
+      const [lines, payments, returns] = ids.length > 0 ? await Promise.all([
         everything(reader, "sale_items", { sale_id: { op: "in", value: ids } }),
         everything(reader, "payments", { sale_id: { op: "in", value: ids } }),
-      ]) : [[], []];
+        everything(reader, "sale_returns", { sale_id: { op: "in", value: ids }, status: "completed" }),
+      ]) : [[], [], []];
       const lineCounts = new Map<string, number>();
       for (const line of lines) {
         const id = text(line["sale_id"]);
@@ -185,19 +188,34 @@ export async function listSales(
       const paidBySale = new Map<string, number>();
       const postedCount = new Map<string, number>();
       for (const payment of payments) {
-        if (payment["direction"] !== "in" || payment["status"] !== "posted") continue;
+        if (payment["status"] !== "posted") continue;
         const id = text(payment["sale_id"]);
-        paidBySale.set(id, (paidBySale.get(id) ?? 0) + whole(payment["amount"]));
+        const amount = whole(payment["amount"]);
+        if (!Number.isSafeInteger(amount) || amount < 0) throw fail("failed");
+        const signed = payment["direction"] === "in" ? amount : payment["direction"] === "out" ? -amount : undefined;
+        if (signed === undefined) throw fail("failed");
+        paidBySale.set(id, (paidBySale.get(id) ?? 0) + signed);
         postedCount.set(id, (postedCount.get(id) ?? 0) + 1);
+      }
+      const returnedBySale = new Map<string, number>();
+      for (const header of returns) {
+        const id = text(header["sale_id"]);
+        const amount = whole(header["total"]);
+        if (!Number.isSafeInteger(amount) || amount < 0) throw fail("failed");
+        returnedBySale.set(id, (returnedBySale.get(id) ?? 0) + amount);
       }
       return {
         total: matching.length,
         items: page.map((sale): SaleHistorySummary => {
           const id = text(sale["id"]);
           const total = whole(sale["total"]);
+          const returnedAmount = returnedBySale.get(id) ?? 0;
+          if (!Number.isSafeInteger(total) || total < 0 || !Number.isSafeInteger(returnedAmount) || returnedAmount < 0 || returnedAmount > total) throw fail("failed");
+          const netTotal = total - returnedAmount;
           const paidAmount = paidBySale.get(id) ?? 0;
+          if (!Number.isSafeInteger(paidAmount) || paidAmount < 0 || paidAmount > netTotal) throw fail("failed");
           const hasPaymentRows = (postedCount.get(id) ?? 0) > 0;
-          const paymentStatus: SaleHistoryPaymentStatus = total === 0 || hasPaymentRows && paidAmount >= total
+          const paymentStatus: SaleHistoryPaymentStatus = netTotal === 0 || hasPaymentRows && paidAmount >= netTotal
             ? "paid" : hasPaymentRows ? "partial" : "no_records";
           return {
             id, invoiceNo: text(sale["invoice_no"]), businessDate: text(sale["business_date"]),
@@ -206,7 +224,7 @@ export async function listSales(
             sellerId: text(sale["seller_id"]), sellerName: sellerNames.get(text(sale["seller_id"])) ?? null,
             subtotal: whole(sale["subtotal"]), discount: whole(sale["discount"]), tax: whole(sale["tax"]), total,
             status: sale["status"] === "void" ? "void" : sale["status"] === "draft" ? "draft" : "completed",
-            lineCount: lineCounts.get(id) ?? 0, paidAmount, remainingAmount: Math.max(0, total - paidAmount), paymentStatus,
+            lineCount: lineCounts.get(id) ?? 0, paidAmount, remainingAmount: Math.max(0, netTotal - paidAmount), returnedAmount, paymentStatus,
             version: whole(sale["row_version"]),
           };
         }),

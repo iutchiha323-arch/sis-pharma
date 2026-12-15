@@ -42,3 +42,4 @@ export * from "./shift-close-action.ts";
 export * from "./sales-history.ts";
 
 export * from "./sales-detail.ts";
+export * from "./sale-return.ts";

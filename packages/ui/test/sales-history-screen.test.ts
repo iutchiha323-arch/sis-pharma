@@ -66,6 +66,7 @@ test("mobile history screen reads through core and exposes no sale mutation path
   assert.match(source, /getCurrentSession\s*\(/);
   assert.match(source, /salesHistoryCanView\s*\(/);
   assert.match(source, /<DataList/);
+  assert.match(source, /id: "returned", header: words\.returnedAmount/);
   assert.doesNotMatch(source, /\b(?:createSale|updateSale|deleteSale|voidSale|refundSale)\s*\(/);
   assert.doesNotMatch(source, /\b(?:error|err|e)\.message\b/);
 });

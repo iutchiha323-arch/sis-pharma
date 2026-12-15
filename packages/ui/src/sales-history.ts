@@ -29,8 +29,9 @@ const AR = {
   subtotal: "إجمالي المنتجات",
   discount: "الخصم",
   tax: "الضريبة",
-  total: "الإجمالي النهائي",
-  paidAmount: "المبلغ المسجل كمدفوع",
+  total: "الإجمالي النهائي قبل المرتجعات",
+  returnedAmount: "إجمالي المرتجعات المكتملة",
+  paidAmount: "صافي المبلغ المحتفظ به بعد الاستردادات",
   remainingAmount: "الفرق المتبقي من إجمالي الفاتورة",
   lineCount: "عدد الأصناف",
   version: "إصدار السجل",
@@ -111,8 +112,9 @@ const EN: typeof AR = {
   subtotal: "Products total",
   discount: "Discount",
   tax: "Tax",
-  total: "Final total",
-  paidAmount: "Amount recorded as paid",
+  total: "Original final total",
+  returnedAmount: "Completed returns total",
+  paidAmount: "Net amount retained after refunds",
   remainingAmount: "Difference remaining from invoice total",
   lineCount: "Number of items",
   version: "Record version",
@@ -228,6 +230,7 @@ export interface SalesHistorySummaryLike {
   readonly lineCount: number;
   readonly paidAmount: number;
   readonly remainingAmount: number;
+  readonly returnedAmount?: number;
   readonly paymentStatus: string;
   readonly version: number;
 }
@@ -255,6 +258,9 @@ export function salesHistorySummaryRows(sale: SalesHistorySummaryLike, language:
   if (sale.tax !== 0) rows.push({ key: "tax", label: words.tax, value: formatCashAmount(sale.tax) });
   rows.push(
     { key: "total", label: words.total, value: formatCashAmount(sale.total) },
+    ...(sale.returnedAmount !== undefined && sale.returnedAmount > 0
+      ? [{ key: "returnedAmount", label: words.returnedAmount, value: formatCashAmount(sale.returnedAmount) }]
+      : []),
     { key: "paidAmount", label: words.paidAmount, value: formatCashAmount(sale.paidAmount) },
     { key: "remainingAmount", label: words.remainingAmount, value: formatCashAmount(sale.remainingAmount) },
     { key: "paymentStatus", label: words.paymentStatus, value: salesHistoryPaymentStatusLabel(sale.paymentStatus, language) },

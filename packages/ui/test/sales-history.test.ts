@@ -97,6 +97,14 @@ test("summary display rows use stored figures and omit customer/seller labels wh
   assert.equal(hidden.some((row) => row.key === "seller"), false);
 });
 
+test("completed return totals appear in the invoice summary only when present", () => {
+  const withReturn = salesHistorySummaryRows(sale({ returnedAmount: 200, paidAmount: 800, remainingAmount: 155 }), "en");
+  assert.equal(withReturn.find((row) => row.key === "returnedAmount")?.value, "200");
+  assert.equal(withReturn.find((row) => row.key === "returnedAmount")?.label, en.returnedAmount);
+  const withoutReturn = salesHistorySummaryRows(sale(), "ar");
+  assert.equal(withoutReturn.some((row) => row.key === "returnedAmount"), false);
+});
+
 test("zero discount and tax are omitted; zero paid and remaining amounts stay visible", () => {
   const rows = salesHistorySummaryRows(sale({ discount: 0, tax: 0, paidAmount: 0, remainingAmount: 1155 }), "ar");
   const keys = rows.map((row) => row.key);

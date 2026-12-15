@@ -31,6 +31,7 @@ import { DataList } from "./components/DataList";
 import { TextField } from "./components/TextField";
 import { useLanguage } from "./language";
 import { getCurrentSession } from "./session";
+import { SaleReturnSection } from "./SaleReturnSection";
 
 const PAGE_SIZE = 50;
 
@@ -139,6 +140,7 @@ export function SalesHistoryScreen({ storage }: { readonly storage: Storage }) {
     base.push(
       { id: "seller", header: words.seller, kind: "text", value: (sale) => sale.sellerName },
       { id: "total", header: words.total, kind: "code", value: (sale) => formatCashAmount(sale.total) },
+      { id: "returned", header: words.returnedAmount, kind: "code", value: (sale) => formatCashAmount(sale.returnedAmount) },
       { id: "paid", header: words.paidAmount, kind: "code", value: (sale) => formatCashAmount(sale.paidAmount) },
       { id: "status", header: words.status, kind: "text", value: (sale) => salesHistoryStatusLabel(sale.status, language) },
       { id: "paymentStatus", header: words.paymentStatus, kind: "text", value: (sale) => salesHistoryPaymentStatusLabel(sale.paymentStatus, language) },
@@ -175,6 +177,7 @@ export function SalesHistoryScreen({ storage }: { readonly storage: Storage }) {
 
   if (selected !== null) {
     const detail = detailState?.name === "ready" ? detailState.detail : null;
+    const selectedSummary = listState.name === "ready" ? listState.items.find((row) => row.id === selected.id) ?? selected : selected;
     const summaryRows = detail === null ? [] : salesHistorySummaryRows({
       invoiceNo: detail.invoiceNo,
       businessDate: detail.businessDate,
@@ -187,9 +190,10 @@ export function SalesHistoryScreen({ storage }: { readonly storage: Storage }) {
       status: detail.status,
       lineCount: detail.lines.length,
       // Paid/remaining figures are read from the list read-model; never reconstructed in the UI.
-      paidAmount: selected.paidAmount,
-      remainingAmount: selected.remainingAmount,
-      paymentStatus: selected.paymentStatus,
+      paidAmount: selectedSummary.paidAmount,
+      remainingAmount: selectedSummary.remainingAmount,
+      returnedAmount: selectedSummary.returnedAmount,
+      paymentStatus: selectedSummary.paymentStatus,
       version: detail.version,
     }, language);
     return (
@@ -221,6 +225,12 @@ export function SalesHistoryScreen({ storage }: { readonly storage: Storage }) {
             {detail.payments.length === 0
               ? <CardText role="bodySmall">{words.noPayments}</CardText>
               : <DataList columns={paymentColumns} rows={detail.payments} keyOf={(payment) => payment.id} embedded />}
+            <SaleReturnSection
+              storage={storage}
+              saleId={detail.id}
+              saleLines={detail.lines}
+              onCompleted={() => { retryList(); retryDetail(); }}
+            />
           </>
         ) : null}
       </Card>
