@@ -10,9 +10,13 @@ export interface Allocation {
 }
 
 export class InsufficientStockError extends Error {
-  constructor(public readonly requested: number, public readonly available: number) {
+  readonly requested: number;
+  readonly available: number;
+  constructor(requested: number, available: number) {
     super(`Insufficient stock: requested ${requested}, available ${available}`);
     this.name = "InsufficientStockError";
+    this.requested = requested;
+    this.available = available;
   }
 }
 
