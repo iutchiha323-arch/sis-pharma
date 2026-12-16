@@ -1,9 +1,11 @@
 // Task 4.24.4.3. Read-only sales-history list and individual invoice detail.
 // No sale create/edit/void/refund action is available on this screen.
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { View } from "react-native";
+import * as Print from "expo-print";
+import * as Sharing from "expo-sharing";
 import {
-  getSaleDetail, listSales,
+  getSaleDetail, getSaleInvoiceData, listSales,
   type SaleDetail, type SaleDetailLine, type SaleDetailPayment,
   type SaleHistorySummary, type SaleHistoryStatusFilter,
 } from "@sis/core";
@@ -11,6 +13,12 @@ import type { Storage } from "@sis/db";
 import {
   SALES_HISTORY_STATUS_FILTERS,
   HIDDEN_CELL,
+  buildSaleInvoiceHtml,
+  runSaleInvoicePdf,
+  saleInvoiceErrorCodeOf,
+  saleInvoiceErrorMessage,
+  saleInvoicePdfWords,
+  saleInvoiceSuccessMessage,
   formatCashAmount,
   saleDetailPaymentDirectionLabel,
   saleDetailPaymentMethodLabel,
@@ -31,6 +39,7 @@ import { DataList } from "./components/DataList";
 import { TextField } from "./components/TextField";
 import { useLanguage } from "./language";
 import { getCurrentSession } from "./session";
+import { currentPlatform } from "./platform";
 import { SaleReturnSection } from "./SaleReturnSection";
 
 const PAGE_SIZE = 50;
@@ -57,6 +66,7 @@ type DetailState =
 export function SalesHistoryScreen({ storage }: { readonly storage: Storage }) {
   const { language } = useLanguage();
   const words = salesHistoryWords(language);
+  const pdfWords = saleInvoicePdfWords(language);
   const [listState, setListState] = useState<ListState>({ name: "loading" });
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState<SaleHistoryStatusFilter>("all");
@@ -67,6 +77,10 @@ export function SalesHistoryScreen({ storage }: { readonly storage: Storage }) {
   const [selected, setSelected] = useState<SaleHistorySummary | null>(null);
   const [detailState, setDetailState] = useState<DetailState | null>(null);
   const [detailAttempt, setDetailAttempt] = useState(0);
+  const [hasDocumentPrint, setHasDocumentPrint] = useState(false);
+  const [invoiceBusy, setInvoiceBusy] = useState(false);
+  const [invoiceNotice, setInvoiceNotice] = useState<{ status: "success" | "danger"; text: string } | null>(null);
+  const invoiceBusyRef = useRef(false);
 
   // Read the current page. Core/storage enforce seller row scope and table permissions again.
   useEffect(() => {
@@ -86,7 +100,10 @@ export function SalesHistoryScreen({ storage }: { readonly storage: Storage }) {
           if (active) setListState({ name: "failed", code: "forbidden" });
           return;
         }
-        if (active) setShowCustomer(granted.has("customers.view"));
+        if (active) {
+          setShowCustomer(granted.has("customers.view"));
+          setHasDocumentPrint(granted.has("documents.print"));
+        }
         const page = await listSales(storage, scope, {
           query: query.trim(), status, limit: PAGE_SIZE, offset,
         });
@@ -173,6 +190,36 @@ export function SalesHistoryScreen({ storage }: { readonly storage: Storage }) {
 
   const retryList = () => { setOffset(0); setListAttempt((value) => value + 1); };
   const retryDetail = () => setDetailAttempt((value) => value + 1);
+
+  // Task 5.2.3. Read-only: rechecks the session and documents.print, then builds the invoice and hands it to the platform. Writes nothing.
+  async function createInvoicePdf(saleId: string): Promise<void> {
+    if (invoiceBusyRef.current) return;
+    invoiceBusyRef.current = true;
+    setInvoiceBusy(true);
+    setInvoiceNotice(null);
+    try {
+      const check = await getCurrentSession(storage);
+      if (!check.ok) throw Object.assign(new Error("forbidden"), { code: "forbidden" });
+      const scope = { pharmacyId: check.session.pharmacyId, userId: check.session.userId };
+      const granted = await storage.permissionsOf(scope.pharmacyId, scope.userId);
+      if (!granted.has("documents.print")) throw Object.assign(new Error("forbidden"), { code: "forbidden" });
+      const data = await getSaleInvoiceData(storage, scope, saleId);
+      const html = buildSaleInvoiceHtml(data, language);
+      const outcome = await runSaleInvoicePdf(html, currentPlatform, data.template.paperSize, {
+        printToFile: (options) => Print.printToFileAsync(options),
+        isSharingAvailable: () => Sharing.isAvailableAsync(),
+        sharePdf: (uri) => Sharing.shareAsync(uri, { mimeType: "application/pdf", dialogTitle: pdfWords.shareTitle }),
+        printHtml: (value) => Print.printAsync({ html: value }),
+      }, data.sale.lines.length);
+      setInvoiceNotice({ status: "success", text: saleInvoiceSuccessMessage(outcome, language) });
+    } catch (error) {
+      setInvoiceNotice({ status: "danger", text: saleInvoiceErrorMessage(saleInvoiceErrorCodeOf(error), language) });
+    } finally {
+      invoiceBusyRef.current = false;
+      setInvoiceBusy(false);
+    }
+  }
+
   const hasMore = listState.name === "ready" && listState.items.length < listState.total;
 
   if (selected !== null) {
@@ -198,7 +245,7 @@ export function SalesHistoryScreen({ storage }: { readonly storage: Storage }) {
     }, language);
     return (
       <Card>
-        <Button label={words.back} variant="secondary" onPress={() => { setSelected(null); setDetailState(null); }} fullWidth />
+        <Button label={words.back} variant="secondary" onPress={() => { setSelected(null); setDetailState(null); setInvoiceNotice(null); }} fullWidth />
         <CardText role="label">{words.detailTitle}</CardText>
         {detailState?.name === "loading" || detailState === null ? <CardText role="bodySmall">{words.loadingDetail}</CardText> : null}
         {detailState?.name === "failed" ? (
@@ -209,6 +256,13 @@ export function SalesHistoryScreen({ storage }: { readonly storage: Storage }) {
         ) : null}
         {detail !== null ? (
           <>
+            {hasDocumentPrint && detail.status === "completed" ? (
+              <>
+                <Button label={pdfWords.printInvoice} loading={invoiceBusy} disabled={invoiceBusy}
+                  onPress={() => { void createInvoicePdf(detail.id); }} fullWidth />
+                <NoticeCard notice={invoiceNotice} />
+              </>
+            ) : null}
             <View style={{ gap: space[2] }}>
               {summaryRows.map((row) => (
                 <View key={row.key} style={{ gap: space[1] }}>

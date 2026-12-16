@@ -553,3 +553,10 @@ Known limits of 2.8.3.1, by design: removal from the END of the chain is not det
 ### 5.2.2 — sales invoice HTML
 - `packages/ui/src/sale-invoice.ts` provides `buildSaleInvoiceHtml(data, language)`: pure, takes the data of 5.2.1, escapes all text, supports A4 and 80 mm and the three styles, and uses the colors of `palettes.white`. Unsafe data fails closed.
 - Not done here: PDF, printing, sharing and the screen button (5.2.3). No dependency or schema change.
+
+### 5.2.3 — sales invoice PDF and screen button
+- `packages/ui/src/sale-invoice-pdf.ts` provides `runSaleInvoicePdf`: pure routing with the native calls passed in. Android creates a PDF in the app cache with `expo-print` and opens the share sheet with `expo-sharing`; if sharing is unavailable it opens the print dialog. Web and the Windows (Tauri) window use only the print dialog, where the user chooses Save as PDF; a local file is never shared there. Other platforms fail with `unsupported_platform`. An 80 mm receipt grows with its line count inside fixed limits; A4 is fixed.
+- Errors reach the screen only as fixed Arabic/English messages (`saleInvoiceErrorCodeOf` accepts a code or one of our own fixed messages; native error text is never shown).
+- `apps/mobile/src/SalesHistoryScreen.tsx` shows the button only for a completed invoice and a user with `documents.print`. The handler rechecks the session and the permission, ignores a second tap while busy, reads through `getSaleInvoiceData` (5.2.1) and `buildSaleInvoiceHtml` (5.2.2), and writes nothing: no sale, payment, stock or cash row changes.
+- Dependencies added and reviewed in `docs/security/dependency-review.json`: `expo-print` and `expo-sharing` (MIT). No schema change.
+- Not done here: purchase invoices and return documents (5.3), receipts and vouchers (5.4). Real Android, browser and Windows output is unverified until `docs/SALE-INVOICE-CHECKLIST.md` is completed by a person. `docs/SPEC.md` is not modified.

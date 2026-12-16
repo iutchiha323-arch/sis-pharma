@@ -191,6 +191,26 @@
       "scope": "runtime",
       "license": "Apache-2.0 OR MIT",
       "reason": "Tauri 2 JavaScript API: only its invoke function, used by apps/mobile/src/windows-invoke.ts to call the five database commands of the Windows app (task 3.18.4.1). Review: docs/security/TAURI-API-LIBRARY.md."
+    },
+    {
+      "ecosystem": "npm",
+      "name": "expo-print",
+      "specs": [
+        "~58.0.9"
+      ],
+      "scope": "runtime",
+      "license": "MIT",
+      "reason": "Creates the sales invoice PDF on Android and opens the print dialog on Web and Windows (task 5.2.3, apps/mobile/src/SalesHistoryScreen.tsx)."
+    },
+    {
+      "ecosystem": "npm",
+      "name": "expo-sharing",
+      "specs": [
+        "~58.0.24"
+      ],
+      "scope": "runtime",
+      "license": "MIT",
+      "reason": "Opens the Android share sheet for the generated invoice PDF (task 5.2.3)."
     }
   ]
 }

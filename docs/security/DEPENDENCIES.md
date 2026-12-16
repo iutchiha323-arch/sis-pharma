@@ -1,6 +1,6 @@
 # Dependency review (task 2.9.2.2)
 
-Generated 2026-12-13 by `node scripts/deps-review.mjs write-doc` from `docs/security/dependency-review.json`, the workspace `package.json` files and `pnpm-lock.yaml`. Do not edit by hand.
+Generated 2026-12-16 by `node scripts/deps-review.mjs write-doc` from `docs/security/dependency-review.json`, the workspace `package.json` files and `pnpm-lock.yaml`. Do not edit by hand.
 
 ## Rule
 Every direct dependency must be listed in `docs/security/dependency-review.json` with its exact version range, an allowed license and a reason. `pnpm check:deps` (part of `pnpm test`) fails if a dependency is added, if a range changes without being reviewed, if a dependency is not from the registry as a plain version range, if a license is outside the policy, or if an entry is no longer used. When it fails, edit the manifest in the same commit so the change is seen in review.
@@ -26,7 +26,9 @@ Allowed licenses: MIT, Apache-2.0, BSD-2-Clause, BSD-3-Clause, ISC, MIT AND OFL-
 | `expo-crypto` | runtime (apps/mobile) | `~58.0.9` | 58.0.9 | MIT | Cryptographically secure random bytes for keys and session tokens (docs/security/SECRETS-INVENTORY.md, section 5). |
 | `expo-file-system` | runtime (apps/mobile) | `~58.0.16` | 58.0.16 | MIT | Locates and reads the local database file (apps/mobile/src/database.ts), including the check that the file is encrypted. |
 | `expo-font` | runtime (apps/mobile) | `~58.0.12` | 58.0.12 | MIT | Loads the Arabic font files at start-up (task 3.2). |
+| `expo-print` | runtime (apps/mobile) | `~58.0.9` | 58.0.9 | MIT | Creates the sales invoice PDF on Android and opens the print dialog on Web and Windows (task 5.2.3, apps/mobile/src/SalesHistoryScreen.tsx). |
 | `expo-secure-store` | runtime (apps/mobile) | `~58.0.3` | 58.0.3 | MIT | Device secret store for the database key, audit key, checkpoint and session token (docs/security/SECRETS-INVENTORY.md). |
+| `expo-sharing` | runtime (apps/mobile) | `~58.0.24` | 58.0.24 | MIT | Opens the Android share sheet for the generated invoice PDF (task 5.2.3). |
 | `expo-sqlite` | runtime (apps/mobile) | `~58.0.18` | 58.0.18 | MIT | Local SQLite database, built with SQLCipher encryption (useSQLCipher in apps/mobile/app.json). |
 | `hash-wasm` | runtime (apps/mobile, packages/core) | `^4.13.0` | 4.13.0 | MIT | Argon2id (WebAssembly) password hashing engine for the web version, used only by apps/mobile/src/argon2.web.ts; also a dev dependency of @sis/core for the real-vector test. Review: docs/security/ARGON2ID-WEB-LIBRARY.md (task 3.16.4). |
 | `react` | runtime (apps/mobile) | `19.3.0` | 19.3.0 | MIT | UI library (stack decision in docs/SPEC.md). |
@@ -38,7 +40,7 @@ Allowed licenses: MIT, Apache-2.0, BSD-2-Clause, BSD-3-Clause, ISC, MIT AND OFL-
 
 ## pnpm audit
 
-Run on 2026-12-13. Records what the registry knew on that day; it must be repeated before each release (task 12.4).
+Run on 2026-12-16. Records what the registry knew on that day; it must be repeated before each release (task 12.4).
 
 ### All dependencies
 

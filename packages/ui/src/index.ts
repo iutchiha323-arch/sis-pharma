@@ -59,3 +59,4 @@ export * from "./sale-return-form.ts";
 export * from "./purchase-return-form.ts";
 export * from "./pharmacy-documents.ts";
 export * from "./sale-invoice.ts";
+export * from "./sale-invoice-pdf.ts";
