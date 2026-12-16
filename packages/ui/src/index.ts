@@ -57,3 +57,4 @@ export * from "./sales-history.ts";
 export * from "./sales-history-screen.ts";
 export * from "./sale-return-form.ts";
 export * from "./purchase-return-form.ts";
+export * from "./pharmacy-documents.ts";

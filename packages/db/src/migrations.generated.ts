@@ -41,5 +41,11 @@ export const migrations: readonly Migration[] = [
     "name": "purchase_order_link",
     "up": "-- Task 4.16.4: a purchase invoice may come from an approved purchase order.\nALTER TABLE purchases ADD COLUMN order_id TEXT;\nCREATE INDEX ix_purchases_order_id ON purchases(pharmacy_id, order_id);\n-- One open draft per order. Several COMPLETED invoices stay possible (partial receipt, 4.17).\nCREATE UNIQUE INDEX ux_purchases_order_draft ON purchases(order_id) WHERE order_id IS NOT NULL AND status = 'draft';\nCREATE TRIGGER purchases_order_link BEFORE INSERT ON purchases\nWHEN NEW.order_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM purchase_orders o WHERE o.id = NEW.order_id\n  AND o.pharmacy_id = NEW.pharmacy_id AND o.supplier_id = NEW.supplier_id AND o.status IN ('approved','partially_received'))\nBEGIN SELECT RAISE(ABORT, 'invalid_status_change'); END;\nCREATE TRIGGER purchases_order_fixed BEFORE UPDATE OF order_id, supplier_id ON purchases\nWHEN OLD.order_id IS NOT NEW.order_id OR (OLD.order_id IS NOT NULL AND OLD.supplier_id IS NOT NEW.supplier_id)\nBEGIN SELECT RAISE(ABORT, 'posted_record_is_immutable'); END;\n",
     "down": "-- Refused while any invoice is linked to an order.\nCREATE TEMP TABLE _order_link_down_guard (ok INTEGER NOT NULL CHECK (ok = 1));\nINSERT INTO _order_link_down_guard SELECT CASE WHEN EXISTS (SELECT 1 FROM purchases WHERE order_id IS NOT NULL) THEN 0 ELSE 1 END;\nDROP TABLE _order_link_down_guard;\nDROP TRIGGER purchases_order_fixed;\nDROP TRIGGER purchases_order_link;\nDROP INDEX ux_purchases_order_draft;\nDROP INDEX ix_purchases_order_id;\nALTER TABLE purchases DROP COLUMN order_id;\n"
+  },
+  {
+    "version": 8,
+    "name": "pharmacy_document_versions",
+    "up": "-- Task 5.1: optimistic edit versions for pharmacy identity and document-template settings.\n-- The values themselves already live in pharmacies/settings; these columns only prevent stale edits.\nALTER TABLE pharmacies ADD COLUMN row_version INTEGER NOT NULL DEFAULT 1 CHECK (row_version >= 1);\nALTER TABLE settings ADD COLUMN row_version INTEGER NOT NULL DEFAULT 1 CHECK (row_version >= 1);\n",
+    "down": "-- Reverts only derived concurrency counters; pharmacy identity and setting values remain intact.\nALTER TABLE settings DROP COLUMN row_version;\nALTER TABLE pharmacies DROP COLUMN row_version;\n"
   }
 ];

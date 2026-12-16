@@ -22,6 +22,7 @@ import { StockSection } from "./StockSection";
 import { BatchesSection } from "./BatchesSection";
 import { PurchaseDocsSection } from "./PurchaseDocsSection";
 import { PurchaseReturnsSection } from "./PurchaseReturnsSection";
+import { PharmacyDocumentsSection } from "./PharmacyDocumentsSection";
 import { NoticeCard } from "./auth/Notice";
 import { FeedbackPreview } from "./FeedbackPreview";
 import { StatesPreview } from "./StatesPreview";
@@ -97,6 +98,7 @@ export function SignedInScreen({ storage, displayName, onSignedOut }: SignedInSc
       <CategoriesSection storage={storage} />
       <SuppliersSection storage={storage} />
       <CustomersSection storage={storage} />
+      <PharmacyDocumentsSection storage={storage} />
       </>
       ) : null}
       {section === "sales" ? (

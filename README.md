@@ -27,3 +27,6 @@ The supplier-return service is covered by core and real-SQLite tests. Android, t
 ## Dashboard chart and alerts (task 4.28)
 
 The chart and permission-aware stock/expiry alerts are read-only. Manual Android, Web and Windows checks are recorded in `docs/DASHBOARD-CHECKLIST.md` (status remains NOT RUN until completed).
+
+## Pharmacy identity and document templates (task 5.1)
+The pharmacy identity and reusable document-template settings are stored locally and tested with real SQLite. PDF generation, printing and file upload are later tasks. Manual Android, Web and Windows checks: `docs/PHARMACY-DOCUMENTS-CHECKLIST.md`.
