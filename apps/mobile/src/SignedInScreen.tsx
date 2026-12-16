@@ -3,8 +3,8 @@
 import { shellWords } from "@sis/ui";
 import { LanguageSwitcher, useLanguage } from "./language";
 import { useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
-import { DEFAULT_LANGUAGE, layout, space, textStyles, writingDirectionFor, type ColorTokens, type NavId } from "@sis/ui";
+import { StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { DEFAULT_LANGUAGE, layout, navKindFor, space, textStyles, writingDirectionFor, type ColorTokens, type NavId } from "@sis/ui";
 import type { Storage } from "@sis/db";
 import { Button } from "./components/Button";
 import { Card, CardText } from "./components/Card";
@@ -39,6 +39,7 @@ const MARK = { pass: "✅", fail: "❌", pending: "⏳" } as const;
 const makeStyles = (colors: Readonly<ColorTokens>) => StyleSheet.create({
   page: { flex: 1, backgroundColor: colors.background },
   content: { padding: layout.screenPadding, paddingTop: space[16], paddingBottom: layout.scrollBottomClearance, gap: layout.itemGap, width: "100%", maxWidth: layout.maxContentWidth, alignSelf: "center" },
+  contentWide: { paddingTop: layout.screenPaddingWide, paddingHorizontal: layout.screenPaddingWide },
   title: { ...textStyles.heading, color: colors.text, textAlign: "center", writingDirection: writingDirectionFor(DEFAULT_LANGUAGE) },
 });
 
@@ -51,6 +52,7 @@ export interface SignedInScreenProps {
 
 export function SignedInScreen({ storage, displayName, onSignedOut }: SignedInScreenProps) {
   const styles = useThemedStyles(makeStyles);
+  const wide = navKindFor(useWindowDimensions().width) === "rail";
   const shell = shellWords(useLanguage().language);
   const [leaving, setLeaving] = useState(false);
   const [leaveFailed, setLeaveFailed] = useState(false);
@@ -80,8 +82,8 @@ export function SignedInScreen({ storage, displayName, onSignedOut }: SignedInSc
 
   return (
     <NavShell active={section} onSelect={setSection}>
-    <FormScroll key={section} style={styles.page} contentStyle={styles.content}>
-      <Text style={styles.title}>SIS PHARMA</Text>
+    <FormScroll key={section} style={styles.page} contentStyle={wide ? [styles.content, styles.contentWide] : styles.content}>
+      {wide ? null : <Text style={styles.title}>SIS PHARMA</Text>}
       {section === "home" ? (
       <>
       <DashboardScreen displayName={displayName} storage={storage} />

@@ -560,3 +560,9 @@ Known limits of 2.8.3.1, by design: removal from the END of the chain is not det
 - `apps/mobile/src/SalesHistoryScreen.tsx` shows the button only for a completed invoice and a user with `documents.print`. The handler rechecks the session and the permission, ignores a second tap while busy, reads through `getSaleInvoiceData` (5.2.1) and `buildSaleInvoiceHtml` (5.2.2), and writes nothing: no sale, payment, stock or cash row changes.
 - Dependencies added and reviewed in `docs/security/dependency-review.json`: `expo-print` and `expo-sharing` (MIT). No schema change.
 - Not done here: purchase invoices and return documents (5.3), receipts and vouchers (5.4). Real Android, browser and Windows output is unverified until `docs/SALE-INVOICE-CHECKLIST.md` is completed by a person. `docs/SPEC.md` is not modified.
+
+### Approved PharmaOS white workspace visual refresh — part 1 (visual only)
+- Reference: the approved SIS PHARMA design (white workspace, navy sidebar, royal-blue accent). Part 1 changes presentation only: no service, schema, permission or data rule changes.
+- Wide windows (900 or more) show a branded navy sidebar on the reading-direction end (right in Arabic); phones and small tablets keep the bottom bar. The workspace may grow to 1280.
+- The dashboard KPI tiles carry a colored accent bar and a larger value; the chart and alerts sit side by side on a wide window. All colors still come from the central tokens; no new text was added.
+- Not done here: new color values for the royal blue (the existing `accent` token is used), icons, the login-screen redesign, and any real-device check. Those are recorded as NOT RUN in `docs/UI-VISUAL-CHECKLIST.md`. `docs/SPEC.md` is not modified.

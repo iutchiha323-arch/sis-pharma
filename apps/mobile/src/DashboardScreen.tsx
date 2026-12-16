@@ -22,8 +22,11 @@ export function DashboardScreen({ displayName, storage }: { readonly displayName
   const [activity, setActivity] = useState<DashboardActivity | null>(null);
   const { language } = useLanguage();
   const welcome = shellWords(language).welcome;
-  const basis = BASIS[dashboardColumns(width)];
+  const columns = dashboardColumns(width);
+  const basis = BASIS[columns];
+  const wide = columns === 4;
   const { colors } = useTheme();
+  const tileTone = { salesToday: colors.accent, purchasesToday: colors.success, lowStock: colors.warning, expiring: colors.chart[4] } as const;
   const countText = (value: number) => new Intl.NumberFormat(language === "en" ? "en" : "ar").format(value);
 
   useEffect(() => {
@@ -90,7 +93,7 @@ export function DashboardScreen({ displayName, storage }: { readonly displayName
         {days.map((day) => (
           <View key={day.date} style={styles.chartColumn}>
             <CardText role="bodySmall" muted>{formatCashAmount(day.netSales)}</CardText>
-            <View style={[styles.chartTrack, { backgroundColor: colors.surfaceMuted }]}>
+            <View style={[styles.chartTrack, wide ? styles.chartTrackWide : null, { backgroundColor: colors.surfaceMuted }]}>
               <View style={[styles.chartBar, {
                 height: `${dashboardBarHeight(day.netSales, peak)}%` as `${number}%`,
                 backgroundColor: day.netSales < 0 ? colors.danger : colors.chart[0],
@@ -155,8 +158,9 @@ export function DashboardScreen({ displayName, storage }: { readonly displayName
         {DASHBOARD_TILES.map((tile) => (
           <View key={tile.id} style={[styles.tile, { flexBasis: basis }]}>
             <Card>
+              <View style={[styles.tileBar, { backgroundColor: tileTone[tile.id] }]} />
               <CardText role="bodySmall" muted>{translate(language, `dashboard.${tile.id}`)}</CardText>
-              <CardText role="label">{valueFor(tile.id)}</CardText>
+              <CardText role="title">{valueFor(tile.id)}</CardText>
             </Card>
           </View>
         ))}
@@ -164,12 +168,16 @@ export function DashboardScreen({ displayName, storage }: { readonly displayName
       {state === "failed" ? (
         <Button label={translate(language, "dashboard.retry")} onPress={() => setAttempt((value) => value + 1)} variant="secondary" fullWidth />
       ) : null}
-      {DASHBOARD_PANELS.map((panel) => (
-        <Card key={panel.id}>
-          <CardText role="label">{translate(language, `dashboard.${panel.id}`)}</CardText>
-          {panel.id === "salesChart" ? renderSalesChart() : renderAlerts()}
-        </Card>
-      ))}
+      <View style={styles.panels}>
+        {DASHBOARD_PANELS.map((panel) => (
+          <View key={panel.id} style={[styles.panel, wide ? { flexBasis: panel.id === "salesChart" ? "58%" : "38%" } : null]}>
+            <Card>
+              <CardText role="label">{translate(language, `dashboard.${panel.id}`)}</CardText>
+              {panel.id === "salesChart" ? renderSalesChart() : renderAlerts()}
+            </Card>
+          </View>
+        ))}
+      </View>
       {activityState === "failed" ? (
         <Button label={translate(language, "dashboard.retry")} onPress={() => setActivityAttempt((value) => value + 1)} variant="secondary" fullWidth />
       ) : null}
@@ -180,9 +188,13 @@ const styles = StyleSheet.create({
   root: { width: "100%", gap: layout.itemGap },
   tiles: { flexDirection: "row", flexWrap: "wrap", gap: layout.itemGap },
   tile: { flexGrow: 1 },
+  tileBar: { width: 40, height: 4, borderRadius: radius.sm },
+  panels: { flexDirection: "row", flexWrap: "wrap", gap: layout.itemGap },
+  panel: { flexGrow: 1, flexBasis: "100%" },
   chartColumns: { flexDirection: "row", alignItems: "flex-end", gap: layout.itemGap, width: "100%" },
   chartColumn: { flex: 1, alignItems: "center", gap: 4 },
   chartTrack: { width: "72%", height: 84, justifyContent: "flex-end", overflow: "hidden", borderRadius: radius.sm },
+  chartTrackWide: { height: 160 },
   chartBar: { width: "100%", borderTopLeftRadius: radius.sm, borderTopRightRadius: radius.sm },
   alertList: { gap: layout.itemGap },
 });

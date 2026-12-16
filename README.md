@@ -30,3 +30,6 @@ The chart and permission-aware stock/expiry alerts are read-only. Manual Android
 
 ## Pharmacy identity and document templates (task 5.1)
 The pharmacy identity and reusable document-template settings are stored locally and tested with real SQLite. PDF generation, printing and file upload are later tasks. Manual Android, Web and Windows checks: `docs/PHARMACY-DOCUMENTS-CHECKLIST.md`.
+
+## Visual refresh part 1
+Sidebar, workspace width and dashboard tiles follow the approved design. Manual device checks: `docs/UI-VISUAL-CHECKLIST.md` (status NOT RUN).

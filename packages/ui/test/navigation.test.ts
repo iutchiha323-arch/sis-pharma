@@ -3,9 +3,15 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { NAV_ITEMS, NAV_METRICS, layout, navBackTarget, navKindFor } from "../src/index.ts";
 
-test("bottom bar on phones and unknown widths, rail from 600", () => {
-  for (const w of [0, 360, 599, Number.NaN]) assert.equal(navKindFor(w), "bottom");
-  for (const w of [600, 1280]) assert.equal(navKindFor(w), "rail");
+test("bottom bar on phones, small tablets and unknown widths, sidebar from 900", () => {
+  for (const w of [0, 360, 599, 600, 899, Number.NaN]) assert.equal(navKindFor(w), "bottom");
+  for (const w of [900, 1280]) assert.equal(navKindFor(w), "rail");
+});
+
+test("the sidebar is wide enough for a branded menu and the workspace fits the desktop dashboard", () => {
+  assert.equal(NAV_METRICS.railMinWidth, 900);
+  assert.ok(NAV_METRICS.railWidth >= 200);
+  assert.ok(layout.maxContentWidth >= 1200);
 });
 
 test("items have unique ids and words, and are big enough to tap", () => {

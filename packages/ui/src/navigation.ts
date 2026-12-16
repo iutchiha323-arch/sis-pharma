@@ -13,7 +13,7 @@ export const NAV_ITEMS = Object.freeze([
 export type NavId = (typeof NAV_ITEMS)[number]["id"];
 export type NavKind = "bottom" | "rail";
 
-export const NAV_METRICS = Object.freeze({ railMinWidth: 600, railWidth: 112, itemMinHeight: layout.touchTargetLarge } as const);
+export const NAV_METRICS = Object.freeze({ railMinWidth: 900, railWidth: 232, itemMinHeight: layout.touchTargetLarge } as const);
 
 /** A side rail on a wide window, a bottom bar otherwise (also when the width is unknown). */
 export function navKindFor(width: number): NavKind {
