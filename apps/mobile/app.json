@@ -4,8 +4,23 @@
     "slug": "sis-pharma",
     "version": "0.0.1",
     "orientation": "default",
-    "android": { "package": "com.sispharma.app", "allowBackup": false },
-    "web": { "bundler": "metro", "output": "single" },
-    "plugins": [["expo-sqlite", { "useSQLCipher": true }], "expo-secure-store"]
+    "android": {
+      "package": "com.sispharma.app",
+      "allowBackup": false
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "single"
+    },
+    "plugins": [
+      [
+        "expo-sqlite",
+        {
+          "useSQLCipher": true
+        }
+      ],
+      "expo-secure-store",
+      "expo-sharing"
+    ]
   }
 }
