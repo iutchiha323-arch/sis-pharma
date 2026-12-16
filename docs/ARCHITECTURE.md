@@ -549,3 +549,7 @@ Known limits of 2.8.3.1, by design: removal from the END of the chain is not det
 ### 5.2.1 — sales invoice data
 - `packages/core/src/sale-invoice.ts` provides `getSaleInvoiceData`: read-only, requires `documents.print` and the sale-detail permissions, returns the sale, pharmacy identity and the `sale_invoice` template. Not completed or unreadable data fails closed.
 - Not done here: HTML layout (5.2.2), PDF, sharing and the screen button (5.2.3). No dependency or schema change.
+
+### 5.2.2 — sales invoice HTML
+- `packages/ui/src/sale-invoice.ts` provides `buildSaleInvoiceHtml(data, language)`: pure, takes the data of 5.2.1, escapes all text, supports A4 and 80 mm and the three styles, and uses the colors of `palettes.white`. Unsafe data fails closed.
+- Not done here: PDF, printing, sharing and the screen button (5.2.3). No dependency or schema change.

@@ -58,3 +58,4 @@ export * from "./sales-history-screen.ts";
 export * from "./sale-return-form.ts";
 export * from "./purchase-return-form.ts";
 export * from "./pharmacy-documents.ts";
+export * from "./sale-invoice.ts";
