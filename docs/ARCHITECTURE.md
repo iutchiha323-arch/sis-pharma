@@ -545,3 +545,7 @@ Known limits of 2.8.3.1, by design: removal from the END of the chain is not det
 - `apps/mobile/src/PharmacyDocumentsSection.tsx` exposes identity and template settings in Settings. It is shown only with `settings.view` or `settings.manage`; editing controls require `settings.manage`. Arabic and English words are provided by `@sis/ui`.
 - Tests: `packages/core/test/pharmacy-documents.test.ts` (normalization and template validation), `packages/db/test/pharmacy-documents.test.ts` (real SQLite, role enforcement, optimistic conflicts, persisted templates, corruption fail-closed and audit chain), and `packages/ui/test/pharmacy-documents.test.ts` (bilingual words, form helpers and screen wiring). `docs/PHARMACY-DOCUMENTS-CHECKLIST.md` remains `NOT RUN` until a person checks Android, Web and Windows.
 - Scope boundary: this task configures identity and document layouts only. It does not render/export PDF, print documents, create financial records, add a logo/file upload, or change historical transactions; those belong to later document/integration tasks. `docs/SPEC.md` is not modified.
+
+### 5.2.1 — sales invoice data
+- `packages/core/src/sale-invoice.ts` provides `getSaleInvoiceData`: read-only, requires `documents.print` and the sale-detail permissions, returns the sale, pharmacy identity and the `sale_invoice` template. Not completed or unreadable data fails closed.
+- Not done here: HTML layout (5.2.2), PDF, sharing and the screen button (5.2.3). No dependency or schema change.

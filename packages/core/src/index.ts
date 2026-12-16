@@ -47,3 +47,4 @@ export * from "./sale-return.ts";
 export * from "./pharmacy-documents.ts";
 export * from "./dashboard.ts";
 export * from "./dashboard-activity.ts";
+export * from "./sale-invoice.ts";
