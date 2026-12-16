@@ -23,3 +23,7 @@ The read-only history/detail route has automated source and real-storage checks.
 
 ## Supplier purchase returns check (task 4.26)
 The supplier-return service is covered by core and real-SQLite tests. Android, tablet, Web and Windows interaction still requires a person to run and record the checklist: `docs/PURCHASE-RETURNS-CHECKLIST.md`.
+
+## Dashboard chart and alerts (task 4.28)
+
+The chart and permission-aware stock/expiry alerts are read-only. Manual Android, Web and Windows checks are recorded in `docs/DASHBOARD-CHECKLIST.md` (status remains NOT RUN until completed).

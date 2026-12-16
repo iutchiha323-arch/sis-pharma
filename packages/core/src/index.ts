@@ -45,3 +45,4 @@ export * from "./sales-history.ts";
 export * from "./sales-detail.ts";
 export * from "./sale-return.ts";
 export * from "./dashboard.ts";
+export * from "./dashboard-activity.ts";
