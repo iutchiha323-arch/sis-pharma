@@ -52,16 +52,16 @@ export interface ColorTokens {
 }
 
 const white: ColorTokens = {
-  background: "#FFFFFF", backgroundAlt: "#F4F7FB", surface: "#FFFFFF", surfaceMuted: "#EEF3F9",
+  background: "#FFFFFF", backgroundAlt: "#EFF4FC", surface: "#FFFFFF", surfaceMuted: "#EEF3F9",
   border: "#D7E3F7", borderStrong: "#7F93B3",
-  text: "#0B1F44", textMuted: "#475A7A", textDisabled: "#8A98B0", onSolid: "#FFFFFF",
-  primary: "#0B6B5D", primaryPressed: "#085247", primarySoft: "#DFF0EC", onPrimarySoft: "#0B5448",
-  accent: "#0A5C8A", accentSoft: "#E1EEF7", onAccentSoft: "#0A4A70",
+  text: "#08205A", textMuted: "#475A7A", textDisabled: "#8A98B0", onSolid: "#FFFFFF",
+  primary: "#0B5ED7", primaryPressed: "#0849AA", primarySoft: "#E3EEFC", onPrimarySoft: "#0A3F8F",
+  accent: "#0D6BD0", accentSoft: "#E2F0FD", onAccentSoft: "#0A4C94",
   success: "#12805C", successSoft: "#DFF3EA", onSuccessSoft: "#0C5A41",
   warning: "#B45309", warningSoft: "#FDF0DD", onWarningSoft: "#7A3A06",
   danger: "#C42B2B", dangerSoft: "#FCE8E8", onDangerSoft: "#8F1D1D",
-  focusRing: "#0A5C8A", scrim: "#0B1F4473",
-  chart: ["#0A5C8A", "#0B6B5D", "#904727", "#B45309", "#6B5BA8", "#5B6B85"],
+  focusRing: "#0D6BD0", scrim: "#08205A73",
+  chart: ["#0D6BD0", "#12805C", "#904727", "#B45309", "#6741C9", "#5B6B85"],
 };
 
 // Day: same inks as White on a soft blue-grey canvas with white cards.

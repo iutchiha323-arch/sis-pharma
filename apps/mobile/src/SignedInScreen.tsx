@@ -37,7 +37,7 @@ import { runChecks, type Check } from "./verify";
 const MARK = { pass: "✅", fail: "❌", pending: "⏳" } as const;
 
 const makeStyles = (colors: Readonly<ColorTokens>) => StyleSheet.create({
-  page: { flex: 1, backgroundColor: colors.background },
+  page: { flex: 1, backgroundColor: colors.backgroundAlt },
   content: { padding: layout.screenPadding, paddingTop: space[16], paddingBottom: layout.scrollBottomClearance, gap: layout.itemGap, width: "100%", maxWidth: layout.maxContentWidth, alignSelf: "center" },
   contentWide: { paddingTop: layout.screenPaddingWide, paddingHorizontal: layout.screenPaddingWide },
   title: { ...textStyles.heading, color: colors.text, textAlign: "center", writingDirection: writingDirectionFor(DEFAULT_LANGUAGE) },

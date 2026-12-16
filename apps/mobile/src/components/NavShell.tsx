@@ -4,6 +4,7 @@ import { useLanguage } from "../language";
 import { NAV_ITEMS, NAV_METRICS, layout, navBackTarget, navKindFor, radius, space, statusBarStyleFor, textStyles, translate, writingDirectionFor, type NavId } from "@sis/ui";
 import { useEffect, type ReactNode } from "react";
 import { BackHandler, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { BrandMark } from "./BrandMark";
 import { FocusPressable } from "./FocusPressable";
 import { useTheme } from "../theme";
 
@@ -61,7 +62,7 @@ export function NavShell({ active, onSelect, children }: NavShellProps) {
           textAlign: desktop ? "auto" : "center",
           writingDirection: direction,
         }}>
-          {selected ? `● ${label}` : label}
+          {label}
         </Text>
       </FocusPressable>
     );
@@ -74,9 +75,7 @@ export function NavShell({ active, onSelect, children }: NavShellProps) {
       {rail ? (
         <View accessibilityRole="tablist" style={[styles.sidebar, { backgroundColor: sidebarBackground }]}>
           <View style={[styles.brand, { borderBottomColor: lightMode ? colors.borderStrong : colors.border }]}>
-            <View style={[styles.logoMark, { backgroundColor: colors.accent }]}>
-              <Text style={{ ...textStyles.heading, color: colors.onSolid, writingDirection: brandDirection }}>S</Text>
-            </View>
+            <BrandMark />
             <Text style={{ ...textStyles.label, color: sidebarText, writingDirection: brandDirection }}>SIS PHARMA</Text>
           </View>
           <View style={styles.menu}>{renderItems(true)}</View>
@@ -102,7 +101,6 @@ const styles = StyleSheet.create({
     gap: space[4],
   },
   brand: { alignItems: "center", paddingBottom: space[4], borderBottomWidth: 1, gap: space[2] },
-  logoMark: { width: layout.touchTarget, height: layout.touchTarget, borderRadius: radius.lg, alignItems: "center", justifyContent: "center" },
   menu: { gap: space[2] },
   item: { minHeight: NAV_METRICS.itemMinHeight, justifyContent: "center", padding: space[2] },
   itemDesktop: { borderRadius: radius.md, paddingHorizontal: space[3] },

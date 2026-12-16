@@ -1,9 +1,9 @@
 // Task 4.27 — real, permission-aware dashboard figures. The chart and alerts remain task 4.28.
 import { useEffect, useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 import { getDashboardActivity, getDashboardNumbers, type DashboardActivity, type DashboardNumbers } from "@sis/core";
 import type { Storage } from "@sis/db";
-import { DASHBOARD_PANELS, DASHBOARD_TILES, dashboardBarHeight, dashboardColumns, dashboardDayLabel, formatCashAmount, layout, radius, shellWords, translate } from "@sis/ui";
+import { DASHBOARD_PANELS, DASHBOARD_TILES, dashboardBarHeight, dashboardColumns, dashboardDayLabel, formatCashAmount, layout, radius, shellWords, textStyles, translate, writingDirectionFor } from "@sis/ui";
 import { Button } from "./components/Button";
 import { Card, CardText } from "./components/Card";
 import { useLanguage } from "./language";
@@ -157,11 +157,10 @@ export function DashboardScreen({ displayName, storage }: { readonly displayName
       <View style={styles.tiles}>
         {DASHBOARD_TILES.map((tile) => (
           <View key={tile.id} style={[styles.tile, { flexBasis: basis }]}>
-            <Card>
-              <View style={[styles.tileBar, { backgroundColor: tileTone[tile.id] }]} />
-              <CardText role="bodySmall" muted>{translate(language, `dashboard.${tile.id}`)}</CardText>
-              <CardText role="title">{valueFor(tile.id)}</CardText>
-            </Card>
+            <View style={[styles.kpi, { backgroundColor: tileTone[tile.id] }]}>
+              <Text style={{ ...textStyles.label, color: colors.onSolid, writingDirection: writingDirectionFor(language) }}>{translate(language, `dashboard.${tile.id}`)}</Text>
+              <Text style={{ ...textStyles.title, color: colors.onSolid, writingDirection: writingDirectionFor(language) }}>{valueFor(tile.id)}</Text>
+            </View>
           </View>
         ))}
       </View>
@@ -188,7 +187,7 @@ const styles = StyleSheet.create({
   root: { width: "100%", gap: layout.itemGap },
   tiles: { flexDirection: "row", flexWrap: "wrap", gap: layout.itemGap },
   tile: { flexGrow: 1 },
-  tileBar: { width: 40, height: 4, borderRadius: radius.sm },
+  kpi: { flexGrow: 1, borderRadius: radius.lg, padding: layout.cardPadding, gap: layout.itemGap },
   panels: { flexDirection: "row", flexWrap: "wrap", gap: layout.itemGap },
   panel: { flexGrow: 1, flexBasis: "100%" },
   chartColumns: { flexDirection: "row", alignItems: "flex-end", gap: layout.itemGap, width: "100%" },
